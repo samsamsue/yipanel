@@ -356,6 +356,28 @@ func (s *Server) handleAddFirewallRule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sysinfo.InspectFirewall(r.Context(), s.buildPortLabels()))
 }
 
+func (s *Server) handleToggleFirewall(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	protected := []int{22, s.panelListenPort()}
+	if err := sysinfo.SetFirewallEnabled(r.Context(), body.Enabled, protected); err != nil {
+		s.store.AddAudit("firewall.toggle", "host", "fail", err.Error(), auth.ClientIP(r))
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	actText := "停用防火墙"
+	if body.Enabled {
+		actText = "启用防火墙（已自动放行 SSH/80/443 及 Docker 桥接网段）"
+	}
+	s.store.AddAudit("firewall.toggle", "host", "ok", actText, auth.ClientIP(r))
+	writeJSON(w, http.StatusOK, sysinfo.InspectFirewall(r.Context(), s.buildPortLabels()))
+}
+
 func (s *Server) handleDeleteFirewallRule(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if err := sysinfo.DeleteFirewallRule(r.Context(), id); err != nil {

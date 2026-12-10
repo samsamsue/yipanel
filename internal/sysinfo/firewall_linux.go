@@ -299,3 +299,54 @@ func DeleteFirewallRule(ctx context.Context, ruleID string) error {
 
 	return fmt.Errorf("宿主机未检测到 UFW 或 firewalld")
 }
+
+// SetFirewallEnabled enables or disables UFW / firewalld.
+// Before enabling UFW, it automatically ensures SSH (22), HTTP/HTTPS (80/443), panel ports,
+// and Docker bridge subnet (172.16.0.0/12 for host.docker.internal reverse proxies) are allowed
+// so enabling the firewall never locks out SSH or breaks Caddy proxies.
+func SetFirewallEnabled(ctx context.Context, enabled bool, protectedPorts []int) error {
+	cCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		if !enabled {
+			if out, err := exec.CommandContext(cCtx, "ufw", "--force", "disable").CombinedOutput(); err != nil {
+				return fmt.Errorf("停用 UFW 失败：%s", strings.TrimSpace(string(out)))
+			}
+			return nil
+		}
+		// Pre-allow critical ports & Docker bridge before enabling UFW
+		mustAllow := [][]string{
+			{"allow", "22/tcp", "comment", "SSH"},
+			{"allow", "80/tcp", "comment", "Caddy HTTP"},
+			{"allow", "443/tcp", "comment", "Caddy HTTPS"},
+			{"allow", "443/udp", "comment", "Caddy HTTP3"},
+			{"allow", "from", "172.16.0.0/12", "comment", "Docker Bridge"},
+		}
+		for _, pp := range protectedPorts {
+			if pp > 0 && pp != 22 && pp != 80 && pp != 443 {
+				mustAllow = append(mustAllow, []string{"allow", fmt.Sprintf("%d/tcp", pp), "comment", "YiPanel"})
+			}
+		}
+		for _, args := range mustAllow {
+			_, _ = exec.CommandContext(cCtx, "ufw", args...).CombinedOutput()
+		}
+		if out, err := exec.CommandContext(cCtx, "ufw", "--force", "enable").CombinedOutput(); err != nil {
+			return fmt.Errorf("启用 UFW 失败：%s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		act := "stop"
+		if enabled {
+			act = "start"
+		}
+		if out, err := exec.CommandContext(cCtx, "systemctl", act, "firewalld").CombinedOutput(); err != nil {
+			return fmt.Errorf("切换 firewalld 状态失败：%s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+
+	return fmt.Errorf("宿主机未检测到 UFW 或 firewalld")
+}

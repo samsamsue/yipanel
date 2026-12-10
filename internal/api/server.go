@@ -323,6 +323,7 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("GET /api/firewall", s.requireAuth(http.HandlerFunc(s.handleInspectFirewall)))
 	s.mux.Handle("POST /api/firewall/rules", s.requireAuth(http.HandlerFunc(s.handleAddFirewallRule)))
 	s.mux.Handle("DELETE /api/firewall/rules/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteFirewallRule)))
+	s.mux.Handle("POST /api/firewall/toggle", s.requireAuth(http.HandlerFunc(s.handleToggleFirewall)))
 
 	// Panel Config Migration Backup & Restore
 	s.mux.Handle("GET /api/system/backup/export", s.requireAuth(http.HandlerFunc(s.handleExportPanelBackup)))

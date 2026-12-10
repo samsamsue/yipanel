@@ -2,6 +2,14 @@
 
 All notable changes to **YiPanel** will be documented in this file.
 
+## [1.0.1] - 2026-12-10
+### Added
+- **防火墙管理增强（`/#/firewall`）**：新增宿主机 UFW / firewalld 一键启用/停用开关（启用前自动放行 SSH 22、Caddy 80/443、面板端口及 Docker 桥接网段 `172.16.0.0/12`，防止误断反代或锁死 SSH）、监听端口表一键放行/封禁快捷按钮与未安装 UFW 时的安装指引。
+
+### Fixed
+- **环境工坊 PHP-FPM 环境变量透传**：自动写入 `clear_env = no` 并向同栈 PHP / Node.js / Python 应用容器透传带栈名隔离的数据库与 Redis 连接变量。
+- **安装脚本兼容修复**：修复 Debian/Ubuntu `pipefail` 下随机安全入口生成的 SIGPIPE 问题。
+
 ## [1.0.0] - 2026-12-10
 ### Added
 - **TOTP 二次验证（2FA）**：纯 Go RFC 6238 实现 + 离线本地二维码生成 + 8 个一次性应急恢复码，密钥以 AES-256-GCM 静态加密存储。

@@ -49,3 +49,7 @@ func AddFirewallRule(_ context.Context, _, _, _, _ string, _ []int) error {
 func DeleteFirewallRule(_ context.Context, _ string) error {
 	return fmt.Errorf("防火墙管理仅在 Linux 宿主机上支持")
 }
+
+func SetFirewallEnabled(_ context.Context, _ bool, _ []int) error {
+	return fmt.Errorf("防火墙管理仅在 Linux 宿主机上支持")
+}
