@@ -43,6 +43,7 @@ const initialized = ref(true)
 const authenticated = ref(false)
 const user = ref<{ username: string } | null>(null)
 const devMode = ref(false)
+const appVersion = ref('1.0.0')
 const mobileMenuOpen = ref(false)
 const paletteOpen = ref(false)
 const sidebarCollapsed = ref(localStorage.getItem('ypanel_sidebar_collapsed') === '1')
@@ -164,6 +165,7 @@ async function checkAuth() {
     authenticated.value = res.authenticated
     user.value = res.user || null
     devMode.value = Boolean(res.dev_mode)
+    if (res.version) appVersion.value = res.version
     if (authenticated.value) {
       pollAlertCount()
     }
@@ -275,7 +277,7 @@ async function logout() {
             <p class="text-xs text-slate-500">极简容器化服务器面板</p>
           </div>
         </div>
-        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">v1.0.0</span>
+        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">v{{ appVersion }}</span>
       </div>
 
       <h2 class="text-sm font-semibold text-slate-900">
@@ -375,7 +377,7 @@ async function logout() {
           </div>
           <div v-if="!sidebarCollapsed" class="min-w-0">
             <div class="truncate text-sm font-bold tracking-tight text-slate-900">YiPanel</div>
-            <div class="font-mono text-[10px] text-slate-400">v1.0.0</div>
+            <div class="font-mono text-[10px] text-slate-400">v{{ appVersion }}</div>
           </div>
         </RouterLink>
         <button

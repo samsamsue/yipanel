@@ -10,7 +10,7 @@ const tabs = [
   { to: '/settings/credentials', label: '第三方凭据', desc: 'DNS-01 凭据与 GitHub 私有授权', icon: Key },
   { to: '/settings/notifications', label: '告警与监控', desc: '资源巡检阈值与 7 通道 Webhook', icon: Bell },
   { to: '/settings/security', label: '安全与账号', desc: '面板 HTTPS、2FA 验证与密码', icon: Shield },
-  { to: '/settings/danger', label: '迁移与卸载', desc: '配置快照迁移、安全退场与清除', icon: AlertTriangle, danger: true },
+  { to: '/settings/danger', label: '升级与维护', desc: '在线升级、配置迁移与一键卸载', icon: AlertTriangle, danger: true },
 ]
 </script>
 

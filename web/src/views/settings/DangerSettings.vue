@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { askConfirm } from '../../composables/confirm'
 import { ref } from 'vue'
-import { AlertTriangle, Trash2, X, Download, Upload, ArchiveRestore } from 'lucide-vue-next'
+import { AlertTriangle, Trash2, X, Download, Upload, ArchiveRestore, ArrowUpCircle, RefreshCw, Copy, ExternalLink, CheckCircle2 } from 'lucide-vue-next'
 import { apiFetch, apiUrl } from '../../api'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
@@ -84,6 +84,87 @@ async function handleRestorePanel() {
   }
 }
 
+
+const updateInfo = ref<any>(null)
+const checkingUpdate = ref(false)
+const upgrading = ref(false)
+const reconnecting = ref(false)
+const downloadProxy = ref('')
+const sshUpgradeCmd = 'curl -fsSL https://raw.githubusercontent.com/samsamsue/yipanel/main/deploy/get.sh | sudo bash'
+
+async function checkForUpdates() {
+  checkingUpdate.value = true
+  try {
+    updateInfo.value = await apiFetch<any>('/api/system/update/check')
+    if (updateInfo.value?.has_update) {
+      emit('toast', `发现新版本 ${updateInfo.value.latest_tag}，支持一键在线升级`)
+    } else if (updateInfo.value?.message) {
+      emit('toast', updateInfo.value.message)
+    } else {
+      emit('toast', `当前已是最新版本 v${updateInfo.value?.current_version}`)
+    }
+  } catch (e: any) {
+    emit('toast', e.message || '检查更新失败', 'err')
+  } finally {
+    checkingUpdate.value = false
+  }
+}
+
+async function applySelfUpgrade() {
+  if (!updateInfo.value?.latest_tag) return
+  const ok = await askConfirm({
+    title: `升级到 ${updateInfo.value.latest_tag}`,
+    message: `确定从 v${updateInfo.value.current_version} 在线升级到 ${updateInfo.value.latest_tag} 吗？\n\n升级前会自动热备数据库并留存旧版二进制（启动失败自动回滚），网站与业务容器零中断。`,
+    confirmText: '立即升级',
+    danger: false,
+  })
+  if (!ok) return
+  upgrading.value = true
+  try {
+    const res = await apiFetch<any>('/api/system/update/apply', {
+      method: 'POST',
+      body: JSON.stringify({
+        target_version: updateInfo.value.latest_version,
+        download_proxy: downloadProxy.value.trim(),
+      }),
+    })
+    emit('toast', res.message || '升级包已就绪')
+    if (res.restarting) {
+      reconnecting.value = true
+      const pollStart = Date.now()
+      const poll = async () => {
+        if (Date.now() - pollStart > 45000) {
+          reconnecting.value = false
+          emit('toast', '等待重连超时，请手动刷新浏览器页面', 'err')
+          return
+        }
+        try {
+          const st = await apiFetch<any>('/api/auth/status')
+          if (st?.version && st.version === res.to_version) {
+            window.location.reload()
+            return
+          }
+        } catch {
+          // restarting
+        }
+        setTimeout(poll, 1500)
+      }
+      setTimeout(poll, 2500)
+    }
+  } catch (e: any) {
+    emit('toast', e.message || '在线升级失败', 'err')
+  } finally {
+    upgrading.value = false
+  }
+}
+
+function copySshCmd() {
+  navigator.clipboard?.writeText(sshUpgradeCmd).then(
+    () => emit('toast', '已复制一键升级命令'),
+    () => emit('toast', '复制失败，请手动选中复制', 'err'),
+  )
+}
+
 </script>
 
 <template>
@@ -94,7 +175,96 @@ async function handleRestorePanel() {
       <p class="mt-1 text-[11px] text-amber-700">卸载日志会记录在服务器 <code class="font-mono">/tmp/ypanel-uninstall.log</code>，当前页面即将断开连接。</p>
     </div>
 
-        <!-- Panel Config Migration Backup & Restore -->
+        <!-- One-Click Self Update -->
+    <div class="rounded-2xl border border-slate-200/80 bg-white p-6">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-slate-900">
+          <ArrowUpCircle class="h-4 w-4 text-indigo-600" />
+          <h2 class="text-sm font-semibold">版本检查与一键在线升级</h2>
+        </div>
+        <button
+          type="button"
+          :disabled="checkingUpdate || upgrading || reconnecting"
+          class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          @click="checkForUpdates"
+        >
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': checkingUpdate }" />
+          {{ checkingUpdate ? '检查中...' : '检查 GitHub 新版本' }}
+        </button>
+      </div>
+      <p class="text-xs leading-relaxed text-slate-500">
+        升级仅替换面板单二进制并重启 <code class="font-mono">ypanel.service</code>（自动热备数据库、严格校验 <code class="font-mono">SHA256SUMS</code>、启动失败自动回滚旧版），<strong>不会触碰 Caddy 与任何业务容器，网站零中断</strong>。
+      </p>
+
+      <div v-if="reconnecting" class="mt-4 flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
+        <RefreshCw class="h-4 w-4 animate-spin text-indigo-600" />
+        <span>新版二进制已就位，正在平滑重启面板进程并自动重连刷新...</span>
+      </div>
+
+      <div v-if="updateInfo" class="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="rounded-md bg-white px-2 py-0.5 font-mono text-slate-700 border border-slate-200">当前 v{{ updateInfo.current_version }}</span>
+            <span class="text-slate-400">→</span>
+            <span
+              class="rounded-md px-2 py-0.5 font-mono font-semibold"
+              :class="updateInfo.has_update ? 'bg-indigo-600 text-white' : 'bg-emerald-50 text-emerald-700'"
+            >
+              最新 v{{ updateInfo.latest_version }}
+            </span>
+            <span class="font-mono text-[11px] text-slate-400">{{ updateInfo.os }}/{{ updateInfo.arch }}</span>
+          </div>
+          <a
+            v-if="updateInfo.html_url"
+            :href="updateInfo.html_url"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:underline"
+          >
+            Release 说明 <ExternalLink class="h-3 w-3" />
+          </a>
+        </div>
+
+        <div v-if="updateInfo.message" class="text-xs text-slate-500">{{ updateInfo.message }}</div>
+        <pre v-if="updateInfo.release_notes" class="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 font-mono text-[11px] whitespace-pre-wrap text-slate-600">{{ updateInfo.release_notes }}</pre>
+
+        <div v-if="updateInfo.has_update && updateInfo.can_self_upgrade" class="flex flex-wrap items-center gap-2 pt-1">
+          <input
+            v-model="downloadProxy"
+            placeholder="可选 GitHub 加速前缀（海外 VPS 留空，国内可填如 https://ghfast.top/）"
+            class="min-w-[260px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs focus:border-slate-900 focus:outline-none"
+          />
+          <button
+            type="button"
+            :disabled="upgrading || reconnecting"
+            class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+            @click="applySelfUpgrade"
+          >
+            <ArrowUpCircle class="h-3.5 w-3.5" /> {{ upgrading ? '下载校验中...' : `一键升级到 ${updateInfo.latest_tag}` }}
+          </button>
+        </div>
+        <div v-else-if="!updateInfo.has_update" class="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+          <CheckCircle2 class="h-4 w-4" /> 当前运行版本已是最新。
+        </div>
+      </div>
+
+      <!-- SSH One-Line Fallback -->
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] font-medium text-slate-500">SSH 命令行一键升级（同样支持断点保护与自动回滚）</div>
+          <code class="mt-0.5 block truncate font-mono text-[11px] text-slate-800">{{ sshUpgradeCmd }}</code>
+        </div>
+        <button
+          type="button"
+          class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+          @click="copySshCmd"
+        >
+          <Copy class="h-3 w-3" /> 复制命令
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel Config Migration Backup & Restore -->
     <div class="rounded-2xl border border-slate-200/80 bg-white p-6">
       <div class="mb-3 flex items-center gap-2 text-slate-900">
         <ArchiveRestore class="h-4 w-4 text-slate-700" />

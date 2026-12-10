@@ -53,6 +53,7 @@ func main() {
 	deployEng := deploy.NewEngine(cfg, st, caddyMgr, dockerCli)
 	defer deployEng.Stop()
 
+	api.AppVersion = Version
 	srvHandler := api.NewServer(cfg, st, authMgr, caddyMgr, dockerCli, deployEng, embedfs.Dist())
 	defer srvHandler.Close()
 	httpSrv := &http.Server{

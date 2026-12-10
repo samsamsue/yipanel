@@ -328,6 +328,10 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("GET /api/system/backup/export", s.requireAuth(http.HandlerFunc(s.handleExportPanelBackup)))
 	s.mux.Handle("POST /api/system/backup/restore", s.requireAuth(http.HandlerFunc(s.handleRestorePanelBackup)))
 
+	// Panel Self-Update (GitHub Releases + SHA256 verify + atomic swap)
+	s.mux.Handle("GET /api/system/update/check", s.requireAuth(http.HandlerFunc(s.handleCheckUpdate)))
+	s.mux.Handle("POST /api/system/update/apply", s.requireAuth(http.HandlerFunc(s.handleApplyUpdate)))
+
 	// Embedded Vue SPA fallback
 	s.mux.HandleFunc("/", s.handleSPA)
 }
@@ -362,6 +366,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		"initialized":   cnt > 0,
 		"authenticated": err == nil && u != nil,
 		"dev_mode":      s.cfg.DevMode,
+		"version":       AppVersion,
 		"entrance":      s.activeEntrance(),
 	}
 	if u != nil {

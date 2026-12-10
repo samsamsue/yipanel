@@ -233,7 +233,7 @@ const routes: RouteRecordRaw[] = [
         path: 'danger',
         name: 'settings-danger',
         component: () => import('./views/settings/DangerSettings.vue'),
-        meta: { title: '系统设置 · 迁移与卸载', subtitle: '一键导出/恢复面板迁移快照，或安全退场/零残留彻底卸载' },
+        meta: { title: '系统设置 · 升级与维护', subtitle: '在线检查并一键升级 YiPanel、导出/恢复迁移快照，或安全退场/彻底卸载' },
       },
     ],
   },

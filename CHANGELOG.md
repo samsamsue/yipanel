@@ -10,6 +10,7 @@ All notable changes to **YiPanel** will be documented in this file.
 - **自定义 SSL 证书上传与多站点复用（`/#/certs/upload`）**：提交时自动校验 X.509 证书链与私钥匹配并解析到期时间，站点编辑页可直接下拉复用。
 - **容器在线交互终端（`/#/containers/:id/terminal`）**：基于 SSE 实时流式执行 `docker exec`，支持持久工作目录（`cd`）、命令历史、快捷指令、中止执行与操作审计。
 - **宿主机防火墙与监听端口视图（`/#/firewall`）**：自动识别 UFW / firewalld 规则与实时 TCP/UDP 监听端口，关联站点反代端口，内置 SSH (22) 与面板端口防锁死保护。
+- **面板内一键在线升级与自动回滚（`/#/settings/danger`）**：自动检测 GitHub Releases 新版本，下载后校验 `SHA256SUMS` 与 ELF 文件头，升级前自动热备 SQLite 与旧版二进制，脱离 cgroup 平滑重启，失败自动回滚；同步升级 `deploy/install.sh` 支持原地无感升级。
 - **面板配置迁移快照（导出与一键恢复）**：通过 SQLite `VACUUM INTO` 热备份与原子热切恢复，轻松跨 VPS 迁移面板配置，恢复前自动留存安全回滚快照。
 - **环境工坊多版本缓存（24 小时）**：多源竞速同步 7 大官方镜像标签并落盘缓存，支持一键刷新与自定义镜像标签；支持自定义 `docker-compose.yml` 导入。
 - **多数据库与独立业务库管理（`/#/databases/new`、`/#/databases/:stack/:type`）**：同一数据库实例内快速新建隔离库与专属授权账号。
