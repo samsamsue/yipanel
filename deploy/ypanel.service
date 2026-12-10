@@ -1,0 +1,18 @@
+[Unit]
+Description=YiPanel — Minimalist Server Panel (Go + Vue 3 + Caddy)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ypanel
+EnvironmentFile=-/opt/ypanel/ypanel.env
+ExecStart=/opt/ypanel/bin/ypanel
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+bin/
+/dist/
+.ypanel-dev/
+web/node_modules/
+internal/embedfs/dist/*
+!internal/embedfs/dist/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+.secret.key
+.env

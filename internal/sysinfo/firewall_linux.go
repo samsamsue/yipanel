@@ -1,0 +1,301 @@
+//go:build linux
+
+package sysinfo
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type ListeningPort struct {
+	Port    int    `json:"port"`
+	Proto   string `json:"proto"` // tcp | udp
+	Bind    string `json:"bind"`  // 0.0.0.0 | 127.0.0.1 | ::
+	Process string `json:"process"`
+	Exposed bool   `json:"exposed"`
+	Label   string `json:"label,omitempty"`
+}
+
+type FirewallRule struct {
+	ID      string `json:"id"`
+	To      string `json:"to"`
+	Action  string `json:"action"` // allow | deny
+	From    string `json:"from"`
+	Comment string `json:"comment,omitempty"`
+}
+
+type FirewallStatus struct {
+	Backend        string          `json:"backend"` // ufw | firewalld | none
+	Active         bool            `json:"active"`
+	DefaultIn      string          `json:"default_in,omitempty"`
+	Message        string          `json:"message,omitempty"`
+	Rules          []FirewallRule  `json:"rules"`
+	ListeningPorts []ListeningPort `json:"listening_ports"`
+}
+
+var (
+	portSpecRe   = regexp.MustCompile(`^(\d{1,5})(?::(\d{1,5}))?$`)
+	ufwNumLineRe = regexp.MustCompile(`^\[\s*(\d+)\]\s+(.+?)\s+(ALLOW IN|ALLOW OUT|ALLOW|DENY IN|DENY|REJECT IN|REJECT)\s+(.+)$`)
+	ssProcRe     = regexp.MustCompile(`users:\(\("([^"]+)"`)
+)
+
+func InspectFirewall(ctx context.Context, portLabels map[int]string) FirewallStatus {
+	st := FirewallStatus{
+		Backend:        "none",
+		Rules:          []FirewallRule{},
+		ListeningPorts: listListeningPorts(ctx, portLabels),
+	}
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		st.Backend = "ufw"
+		cCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		out, err := exec.CommandContext(cCtx, "ufw", "status", "numbered").CombinedOutput()
+		cancel()
+		if err == nil {
+			parseUFWStatus(string(out), &st)
+			return st
+		}
+		st.Message = "检测到 UFW，但读取状态失败（可能需要 root 权限）：" + strings.TrimSpace(string(out))
+		return st
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		st.Backend = "firewalld"
+		cCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		out, err := exec.CommandContext(cCtx, "firewall-cmd", "--state").CombinedOutput()
+		cancel()
+		if err == nil && strings.Contains(string(out), "running") {
+			st.Active = true
+			pCtx, pCancel := context.WithTimeout(ctx, 5*time.Second)
+			pOut, _ := exec.CommandContext(pCtx, "firewall-cmd", "--list-ports").CombinedOutput()
+			pCancel()
+			for _, tok := range strings.Fields(string(pOut)) {
+				st.Rules = append(st.Rules, FirewallRule{
+					ID:     tok,
+					To:     tok,
+					Action: "allow",
+					From:   "Anywhere",
+				})
+			}
+			return st
+		}
+		st.Message = "检测到 firewalld，当前未运行"
+		return st
+	}
+
+	st.Message = "宿主机未安装 UFW 或 firewalld（仍可查看实时监听端口状态）"
+	return st
+}
+
+func parseUFWStatus(raw string, st *FirewallStatus) {
+	lines := strings.Split(raw, "\n")
+	for _, line := range lines {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(strings.ToLower(l), "status:") {
+			st.Active = strings.Contains(strings.ToLower(l), "active") && !strings.Contains(strings.ToLower(l), "inactive")
+			continue
+		}
+		m := ufwNumLineRe.FindStringSubmatch(l)
+		if len(m) == 5 {
+			action := "allow"
+			if strings.HasPrefix(m[3], "DENY") || strings.HasPrefix(m[3], "REJECT") {
+				action = "deny"
+			}
+			from := strings.TrimSpace(m[4])
+			comment := ""
+			if idx := strings.Index(from, "#"); idx >= 0 {
+				comment = strings.TrimSpace(from[idx+1:])
+				from = strings.TrimSpace(from[:idx])
+			}
+			st.Rules = append(st.Rules, FirewallRule{
+				ID:      m[1],
+				To:      strings.TrimSpace(m[2]),
+				Action:  action,
+				From:    from,
+				Comment: comment,
+			})
+		}
+	}
+}
+
+func listListeningPorts(ctx context.Context, portLabels map[int]string) []ListeningPort {
+	cCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(cCtx, "ss", "-tulpnH").CombinedOutput()
+	if err != nil {
+		return []ListeningPort{}
+	}
+	return parseSSListening(string(out), portLabels)
+}
+
+func parseSSListening(raw string, portLabels map[int]string) []ListeningPort {
+	seen := make(map[string]ListeningPort)
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		proto := strings.ToLower(fields[0])
+		if strings.HasPrefix(proto, "tcp") {
+			proto = "tcp"
+		} else if strings.HasPrefix(proto, "udp") {
+			proto = "udp"
+		} else {
+			continue
+		}
+		local := fields[4]
+		idx := strings.LastIndex(local, ":")
+		if idx < 0 {
+			continue
+		}
+		bind := strings.Trim(local[:idx], "[]")
+		if bind == "" || bind == "*" {
+			bind = "0.0.0.0"
+		}
+		port, err := strconv.Atoi(local[idx+1:])
+		if err != nil || port <= 0 {
+			continue
+		}
+		proc := ""
+		if m := ssProcRe.FindStringSubmatch(line); len(m) == 2 {
+			proc = m[1]
+		}
+		exposed := !strings.HasPrefix(bind, "127.") && bind != "::1" && !strings.HasPrefix(bind, "127.0.0.")
+		key := fmt.Sprintf("%s:%d:%s", proto, port, bind)
+		if prev, ok := seen[key]; !ok || (prev.Process == "" && proc != "") {
+			seen[key] = ListeningPort{
+				Port:    port,
+				Proto:   proto,
+				Bind:    bind,
+				Process: proc,
+				Exposed: exposed,
+				Label:   portLabels[port],
+			}
+		}
+	}
+	list := make([]ListeningPort, 0, len(seen))
+	for _, v := range seen {
+		list = append(list, v)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Port != list[j].Port {
+			return list[i].Port < list[j].Port
+		}
+		return list[i].Proto < list[j].Proto
+	})
+	return list
+}
+
+func validatePortRange(portSpec string) (int, int, error) {
+	m := portSpecRe.FindStringSubmatch(strings.TrimSpace(portSpec))
+	if len(m) < 2 {
+		return 0, 0, fmt.Errorf("无效端口格式（示例：443 或 8000:8100）")
+	}
+	p1, _ := strconv.Atoi(m[1])
+	p2 := p1
+	if m[2] != "" {
+		p2, _ = strconv.Atoi(m[2])
+	}
+	if p1 < 1 || p1 > 65535 || p2 < p1 || p2 > 65535 {
+		return 0, 0, fmt.Errorf("端口范围必须在 1-65535 之间")
+	}
+	return p1, p2, nil
+}
+
+// AddFirewallRule adds a port allow/deny rule via UFW or firewalld, guarding SSH and panel ports against accidental lockout.
+func AddFirewallRule(ctx context.Context, portSpec, proto, action, comment string, protectedPorts []int) error {
+	p1, p2, err := validatePortRange(portSpec)
+	if err != nil {
+		return err
+	}
+	proto = strings.ToLower(strings.TrimSpace(proto))
+	if proto != "tcp" && proto != "udp" && proto != "any" {
+		proto = "tcp"
+	}
+	action = strings.ToLower(strings.TrimSpace(action))
+	if action != "allow" && action != "deny" {
+		return fmt.Errorf("动作仅支持 allow 或 deny")
+	}
+	if action == "deny" {
+		for _, pp := range protectedPorts {
+			if pp >= p1 && pp <= p2 {
+				return fmt.Errorf("安全保护：禁止封禁 SSH 或面板核心端口 %d，以免失联", pp)
+			}
+		}
+	}
+
+	cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		spec := strings.TrimSpace(portSpec)
+		if proto != "any" {
+			spec = spec + "/" + proto
+		}
+		args := []string{action, spec}
+		if c := strings.TrimSpace(comment); c != "" && !strings.ContainsAny(c, "\"'\r\n") {
+			args = append(args, "comment", c)
+		}
+		if out, err := exec.CommandContext(cCtx, "ufw", args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("UFW 执行失败：%s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		if action != "allow" {
+			return fmt.Errorf("firewalld 模式请通过删除放行端口规则来关闭端口")
+		}
+		if proto == "any" {
+			proto = "tcp"
+		}
+		fwSpec := strings.ReplaceAll(strings.TrimSpace(portSpec), ":", "-") + "/" + proto
+		if out, err := exec.CommandContext(cCtx, "firewall-cmd", "--permanent", "--add-port="+fwSpec).CombinedOutput(); err != nil {
+			return fmt.Errorf("firewalld 添加失败：%s", strings.TrimSpace(string(out)))
+		}
+		_, _ = exec.CommandContext(cCtx, "firewall-cmd", "--reload").CombinedOutput()
+		return nil
+	}
+
+	return fmt.Errorf("宿主机未检测到 UFW 或 firewalld")
+}
+
+// DeleteFirewallRule removes a rule by UFW rule number or firewalld port/proto spec.
+func DeleteFirewallRule(ctx context.Context, ruleID string) error {
+	ruleID = strings.TrimSpace(ruleID)
+	if ruleID == "" {
+		return fmt.Errorf("规则 ID 不能为空")
+	}
+	cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		num, err := strconv.Atoi(ruleID)
+		if err != nil || num <= 0 {
+			return fmt.Errorf("无效的 UFW 规则编号")
+		}
+		if out, err := exec.CommandContext(cCtx, "ufw", "--force", "delete", strconv.Itoa(num)).CombinedOutput(); err != nil {
+			return fmt.Errorf("UFW 删除失败：%s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		if !regexp.MustCompile(`^\d+(-\d+)?/(tcp|udp)$`).MatchString(ruleID) {
+			return fmt.Errorf("无效的 firewalld 端口格式")
+		}
+		if out, err := exec.CommandContext(cCtx, "firewall-cmd", "--permanent", "--remove-port="+ruleID).CombinedOutput(); err != nil {
+			return fmt.Errorf("firewalld 删除失败：%s", strings.TrimSpace(string(out)))
+		}
+		_, _ = exec.CommandContext(cCtx, "firewall-cmd", "--reload").CombinedOutput()
+		return nil
+	}
+
+	return fmt.Errorf("宿主机未检测到 UFW 或 firewalld")
+}
