@@ -46,7 +46,7 @@ if [[ -f "$(dirname "$0")/uninstall.sh" ]]; then
 fi
 
 if [[ ! -f "${INSTALL_DIR}/ypanel.env" ]]; then
-  RAND_ENTRANCE="/_yp_$(tr -dc 'a-z0-9' </dev/urandom | head -c 8)"
+  RAND_ENTRANCE="/_yp_$(openssl rand -hex 4 2>/dev/null || od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   cat <<ENVEOF > "${INSTALL_DIR}/ypanel.env"
 YPANEL_LISTEN=127.0.0.1:8090
 YPANEL_DATA_DIR=${INSTALL_DIR}
