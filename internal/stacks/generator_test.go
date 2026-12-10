@@ -97,3 +97,32 @@ services:
 		t.Errorf("unexpected custom target: %+v", targets[1])
 	}
 }
+
+func TestGenerateCompanionEnvAndPHPClearEnvNo(t *testing.T) {
+	cfg := &config.Config{DataDir: t.TempDir()}
+	_ = cfg.EnsureDirs()
+	res, err := Generate(BuildRequest{
+		Name: "shop",
+		Components: []ComponentChoice{
+			{Type: "php", Version: "8.2"},
+			{Type: "mysql", Version: "8.0"},
+			{Type: "redis", Version: "7.4"},
+		},
+	}, cfg, 2048, "global")
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if !strings.Contains(res.ExtraFiles["php/www.conf"], "clear_env = no") {
+		t.Fatalf("expected clear_env = no in php/www.conf:\n%s", res.ExtraFiles["php/www.conf"])
+	}
+	for _, want := range []string{
+		"MYSQL_HOST: ypanel-mysql-shop",
+		"MYSQL_DATABASE: ${MYSQL_DATABASE}",
+		"REDIS_HOST: ypanel-redis-shop",
+		"REDIS_PASSWORD: ${REDIS_PASSWORD}",
+	} {
+		if !strings.Contains(res.ComposeYAML, want) {
+			t.Fatalf("expected %q in generated compose:\n%s", want, res.ComposeYAML)
+		}
+	}
+}

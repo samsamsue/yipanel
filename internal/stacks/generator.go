@@ -196,6 +196,25 @@ func Generate(req BuildRequest, cfg *config.Config, hostMemMB int64, mirrorMode 
 	fmt.Fprintf(&env, "STACK_NAME=%s\n", name)
 	env.WriteString("TZ=Asia/Shanghai\n\n")
 
+	hasComp := make(map[string]bool)
+	for _, c := range req.Components {
+		hasComp[strings.ToLower(strings.TrimSpace(c.Type))] = true
+	}
+	var appEnvBuf strings.Builder
+	if hasComp["mysql"] {
+		fmt.Fprintf(&appEnvBuf, "\n      MYSQL_HOST: ypanel-mysql-%s\n      MYSQL_PORT: \"3306\"\n      MYSQL_DATABASE: ${MYSQL_DATABASE}\n      MYSQL_USER: ${MYSQL_USER}\n      MYSQL_PASSWORD: ${MYSQL_PASSWORD}", name)
+	}
+	if hasComp["redis"] {
+		fmt.Fprintf(&appEnvBuf, "\n      REDIS_HOST: ypanel-redis-%s\n      REDIS_PORT: \"6379\"\n      REDIS_PASSWORD: ${REDIS_PASSWORD}", name)
+	}
+	if hasComp["postgres"] {
+		fmt.Fprintf(&appEnvBuf, "\n      POSTGRES_HOST: ypanel-pg-%s\n      POSTGRES_PORT: \"5432\"\n      POSTGRES_DB: ${POSTGRES_DB}\n      POSTGRES_USER: ${POSTGRES_USER}\n      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}", name)
+	}
+	if hasComp["mongodb"] {
+		fmt.Fprintf(&appEnvBuf, "\n      MONGO_HOST: ypanel-mongo-%s\n      MONGO_PORT: \"27017\"\n      MONGO_USER: ${MONGO_INITDB_ROOT_USERNAME}\n      MONGO_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}\n      MONGO_DATABASE: ${MONGO_INITDB_DATABASE}", name)
+	}
+	appCompanionEnv := appEnvBuf.String()
+
 	seenType := make(map[string]bool)
 	for _, c := range req.Components {
 		ct := strings.ToLower(strings.TrimSpace(c.Type))
@@ -228,6 +247,7 @@ func Generate(req BuildRequest, cfg *config.Config, hostMemMB int64, mirrorMode 
 user = www-data
 group = www-data
 listen = 9000
+clear_env = no
 pm = dynamic
 pm.max_children = %d
 pm.start_servers = %d
@@ -245,7 +265,7 @@ slowlog = /proc/self/fd/2
     build: ./php
     container_name: %s
     environment:
-      TZ: Asia/Shanghai
+      TZ: Asia/Shanghai%s
     volumes:
       - %s:/var/www
       - ./php/www.conf:/usr/local/etc/php-fpm.d/www.conf:ro
@@ -256,7 +276,7 @@ slowlog = /proc/self/fd/2
       - %s
     restart: unless-stopped
 
-`, svcName, ctrName, wwwPath, mem, docker.NetworkName)
+`, svcName, ctrName, appCompanionEnv, wwwPath, mem, docker.NetworkName)
 
 		case "mysql":
 			ver := defaultStr(c.Version, "8.0")
@@ -448,7 +468,7 @@ http.createServer((req, res) => {
     environment:
       TZ: Asia/Shanghai
       NODE_ENV: production
-      PORT: "%d"%s
+      PORT: "%d"%s%s
     volumes:
       - %s:/app
     command: ["sh", "-c", %q]
@@ -458,7 +478,7 @@ http.createServer((req, res) => {
       - %s
     restart: unless-stopped
 
-`, ver, name, port, npmMirror, appHostDir, startCmd, mem, docker.NetworkName)
+`, ver, name, port, npmMirror, appCompanionEnv, appHostDir, startCmd, mem, docker.NetworkName)
 
 		case "python":
 			ver := defaultStr(c.Version, "3.12")
@@ -489,7 +509,7 @@ def root():
     environment:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: "1"
-      PORT: "%d"
+      PORT: "%d"%s
     volumes:
       - %s:/app
     command: ["sh", "-c", %q]
@@ -499,7 +519,7 @@ def root():
       - %s
     restart: unless-stopped
 
-`, name, port, appHostDir, startCmd, mem, docker.NetworkName)
+`, name, port, appCompanionEnv, appHostDir, startCmd, mem, docker.NetworkName)
 
 		default:
 			return nil, fmt.Errorf("不支持的环境组件类型: %s", ct)
