@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"ypanel/internal/auth"
 	"ypanel/internal/cronmgr"
@@ -277,9 +278,30 @@ func (s *Server) handleListCronJobs(w http.ResponseWriter, r *http.Request) {
 	for _, st := range storages {
 		maskedStorages = append(maskedStorages, st.Masked())
 	}
+	loc, tzName := s.cron.Location()
+	nowLoc := time.Now().In(loc)
+	type cronJobDTO struct {
+		*store.CronJob
+		NextRunAt   int64  `json:"next_run_at"`
+		NextRunText string `json:"next_run_text,omitempty"`
+	}
+	outJobs := make([]cronJobDTO, 0, len(jobs))
+	for _, j := range jobs {
+		dto := cronJobDTO{CronJob: j}
+		if j.Enabled {
+			if nt, ok := cronmgr.NextRun(j.Schedule, nowLoc); ok {
+				dto.NextRunAt = nt.Unix()
+				dto.NextRunText = nt.Format("2006-01-02 15:04")
+			}
+		}
+		outJobs = append(outJobs, dto)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"jobs":     jobs,
-		"storages": maskedStorages,
+		"jobs":             outJobs,
+		"storages":         maskedStorages,
+		"scheduler_time":   nowLoc.Format("2006-01-02 15:04:05"),
+		"scheduler_tz":     tzName,
+		"scheduler_offset": cronmgr.FormatOffset(nowLoc),
 	})
 }
 

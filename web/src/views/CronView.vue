@@ -21,6 +21,8 @@ interface CronJob {
   last_status: string
   last_run_at: number
   last_output: string
+  next_run_at?: number
+  next_run_text?: string
 }
 
 interface StorageTarget {
@@ -34,6 +36,9 @@ const router = useRouter()
 
 const jobs = ref<CronJob[]>([])
 const storages = ref<StorageTarget[]>([])
+const schedulerTime = ref('')
+const schedulerTz = ref('')
+const schedulerOffset = ref('')
 const loading = ref(false)
 const ready = ref(false)
 const runningId = ref(0)
@@ -42,9 +47,12 @@ const outputModal = ref<{ open: boolean; title: string; output: string }>({ open
 async function load() {
   loading.value = true
   try {
-    const res = await apiFetch<{ jobs: CronJob[]; storages?: StorageTarget[] }>('/api/cron')
+    const res = await apiFetch<{ jobs: CronJob[]; storages?: StorageTarget[]; scheduler_time?: string; scheduler_tz?: string; scheduler_offset?: string }>('/api/cron')
     jobs.value = res.jobs || []
     storages.value = res.storages || []
+    schedulerTime.value = res.scheduler_time || ''
+    schedulerTz.value = res.scheduler_tz || ''
+    schedulerOffset.value = res.scheduler_offset || ''
   } catch (e: any) {
     emit('toast', e.message || '加载计划任务失败', 'err')
   } finally {
@@ -162,6 +170,25 @@ function fmtTime(ts: number) {
       </div>
     </div>
 
+    <!-- Scheduler Clock & Timezone Banner -->
+    <div v-if="schedulerTime" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs">
+      <div class="flex flex-wrap items-center gap-2 text-slate-600">
+        <Clock class="h-3.5 w-3.5 text-slate-400" />
+        <span>调度器当前时间：</span>
+        <span class="font-mono font-semibold text-slate-900 tabular-nums">{{ schedulerTime }}</span>
+        <span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+          {{ schedulerTz }} ({{ schedulerOffset }})
+        </span>
+      </div>
+      <button
+        type="button"
+        class="text-[11px] font-medium text-indigo-600 hover:underline"
+        @click="router.push('/settings/general')"
+      >
+        调整调度时区 →
+      </button>
+    </div>
+
     <div v-if="jobs.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-white py-14 text-center">
       <Clock class="mx-auto h-8 w-8 text-slate-300" />
       <p class="mt-3 text-sm font-medium text-slate-700">还没有配置计划任务</p>
@@ -228,6 +255,7 @@ function fmtTime(ts: number) {
                 排除：{{ j.exclude_patterns }}
               </span>
               <span>上次执行：{{ fmtTime(j.last_run_at) }}</span>
+              <span v-if="j.enabled && j.next_run_text" class="font-mono text-indigo-600 tabular-nums">下次执行：{{ j.next_run_text }}</span>
             </div>
           </div>
 

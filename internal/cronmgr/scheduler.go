@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata"
 
 	"ypanel/internal/dbops"
 	"ypanel/internal/notify"
@@ -63,7 +64,18 @@ func (s *Scheduler) Stop() {
 	s.once.Do(func() { close(s.stopCh) })
 }
 
+// Location returns the active scheduling timezone (configured cron_timezone setting or system local).
+func (s *Scheduler) Location() (*time.Location, string) {
+	tz := ""
+	if s.store != nil {
+		tz, _ = s.store.GetSetting("cron_timezone")
+	}
+	return ResolveLocation(tz)
+}
+
 func (s *Scheduler) tick(now time.Time) {
+	loc, _ := s.Location()
+	nowLocal := now.In(loc)
 	jobs, err := s.store.ListCronJobs()
 	if err != nil {
 		return
@@ -72,7 +84,7 @@ func (s *Scheduler) tick(now time.Time) {
 		if !j.Enabled {
 			continue
 		}
-		if Matches(j.Schedule, now) {
+		if Matches(j.Schedule, nowLocal) {
 			job := j
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
@@ -414,4 +426,71 @@ func parseField(f string, minV, maxV int) (map[int]bool, error) {
 		}
 	}
 	return out, nil
+}
+
+// ResolveLocation loads an IANA timezone name, falling back to time.Local when empty or invalid.
+func ResolveLocation(tzName string) (*time.Location, string) {
+	tz := strings.TrimSpace(tzName)
+	if tz != "" && !strings.EqualFold(tz, "local") && !strings.EqualFold(tz, "system") {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return loc, tz
+		}
+	}
+	name := time.Local.String()
+	if name == "" || name == "Local" {
+		z, _ := time.Now().Zone()
+		if z != "" {
+			name = z
+		}
+	}
+	return time.Local, name
+}
+
+// FormatOffset formats t's timezone offset as UTC+08:00 / UTC-05:00.
+func FormatOffset(t time.Time) string {
+	_, sec := t.Zone()
+	sign := "+"
+	if sec < 0 {
+		sign = "-"
+		sec = -sec
+	}
+	h := sec / 3600
+	m := (sec % 3600) / 60
+	return fmt.Sprintf("UTC%s%02d:%02d", sign, h, m)
+}
+
+// NextRun calculates the next matching timestamp strictly after `after` (in after's location).
+func NextRun(expr string, after time.Time) (time.Time, bool) {
+	if err := Validate(expr); err != nil {
+		return time.Time{}, false
+	}
+	fields := strings.Fields(strings.TrimSpace(expr))
+	mins, _ := parseField(fields[0], 0, 59)
+	hours, _ := parseField(fields[1], 0, 23)
+	doms, _ := parseField(fields[2], 1, 31)
+	months, _ := parseField(fields[3], 1, 12)
+	dows, _ := parseField(fields[4], 0, 6)
+
+	cur := after.Truncate(time.Minute).Add(time.Minute)
+	limit := cur.Add(366 * 24 * time.Hour)
+	for cur.Before(limit) {
+		if !months[int(cur.Month())] {
+			cur = time.Date(cur.Year(), cur.Month()+1, 1, 0, 0, 0, 0, cur.Location())
+			continue
+		}
+		if !doms[cur.Day()] || !dows[int(cur.Weekday())] {
+			cur = time.Date(cur.Year(), cur.Month(), cur.Day()+1, 0, 0, 0, 0, cur.Location())
+			continue
+		}
+		if !hours[cur.Hour()] {
+			cur = time.Date(cur.Year(), cur.Month(), cur.Day(), cur.Hour()+1, 0, 0, 0, cur.Location())
+			continue
+		}
+		if !mins[cur.Minute()] {
+			cur = cur.Add(time.Minute)
+			continue
+		}
+		return cur, true
+	}
+	return time.Time{}, false
 }

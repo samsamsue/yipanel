@@ -1185,6 +1185,8 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		"github_token":     maskSecret(all["github_token"]),
 		"has_github_token": hasGH,
 		"mirror_mode":      s.mirrorMode(),
+		"cron_timezone":    all["cron_timezone"],
+		"server_tz":        time.Local.String(),
 		"caddy_admin":      s.cfg.CaddyAdmin,
 		"data_dir":         s.cfg.DataDir,
 	})
@@ -1201,6 +1203,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		DNSPodToken     *string `json:"dnspod_api_token"`
 		GitHubToken     *string `json:"github_token"`
 		MirrorMode   *string `json:"mirror_mode"`
+		CronTimezone *string `json:"cron_timezone"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
@@ -1233,6 +1236,18 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			mm = "cn"
 		}
 		_ = s.store.SetSetting("mirror_mode", mm)
+	}
+	if body.CronTimezone != nil {
+		tz := strings.TrimSpace(*body.CronTimezone)
+		if tz != "" && !strings.EqualFold(tz, "local") && !strings.EqualFold(tz, "system") {
+			if _, err := time.LoadLocation(tz); err != nil {
+				writeErr(w, http.StatusBadRequest, "无效的时区名称："+tz)
+				return
+			}
+		} else {
+			tz = ""
+		}
+		_ = s.store.SetSetting("cron_timezone", tz)
 	}
 	var panelSync *caddy.SyncResult
 	if body.PanelDomain != nil {

@@ -29,3 +29,22 @@ func TestCronValidateAndMatches(t *testing.T) {
 		t.Error("expected compound cron expr to match")
 	}
 }
+
+func TestNextRunAndTimezone(t *testing.T) {
+	loc, name := ResolveLocation("Asia/Shanghai")
+	if name != "Asia/Shanghai" {
+		t.Fatalf("expected Asia/Shanghai, got %s", name)
+	}
+	base := time.Date(2026, 12, 11, 9, 15, 0, 0, loc)
+	if got := FormatOffset(base); got != "UTC+08:00" {
+		t.Fatalf("unexpected offset: %s", got)
+	}
+	next, ok := NextRun("0 3 * * *", base)
+	if !ok {
+		t.Fatalf("NextRun failed")
+	}
+	want := time.Date(2026, 12, 12, 3, 0, 0, 0, loc)
+	if !next.Equal(want) {
+		t.Fatalf("NextRun = %v, want %v", next, want)
+	}
+}
