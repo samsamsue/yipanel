@@ -4,6 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Save, ShieldCheck } from 'lucide-vue-next'
 import PageSkeleton from '../../components/PageSkeleton.vue'
 import { apiFetch } from '../../api'
+import UiSelect from '../../components/ui/UiSelect.vue'
+import UiCheckbox from '../../components/ui/UiCheckbox.vue'
+import UiSwitch from '../../components/ui/UiSwitch.vue'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
 const route = useRoute()
@@ -152,12 +155,10 @@ async function save() {
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">推送平台 / 格式</label>
-            <select
+            <UiSelect
               v-model="form.provider"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-slate-900 focus:outline-none"
-            >
-              <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.label }}</option>
-            </select>
+              :options="providers.map((p) => ({ value: p.id, label: p.label }))"
+            />
           </div>
         </div>
 
@@ -199,36 +200,32 @@ async function save() {
         <div>
           <label class="mb-2 block text-xs font-semibold text-slate-800">订阅触发事件 *</label>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label
+            <div
               v-for="ev in allEvents"
               :key="ev.id"
               class="flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition"
               :class="
                 form.events.includes(ev.id)
-                  ? 'border-slate-900 bg-slate-50'
+                  ? 'border-[var(--yp-accent-border)] bg-[var(--yp-accent-soft)]'
                   : 'border-slate-200 hover:border-slate-300'
               "
+              @click="toggleEvent(ev.id)"
             >
-              <input
-                type="checkbox"
-                :checked="form.events.includes(ev.id)"
-                class="mt-0.5 rounded border-slate-300"
-                @change="toggleEvent(ev.id)"
-              />
+              <UiCheckbox :checked="form.events.includes(ev.id)" class="mt-0.5" @change="toggleEvent(ev.id)" />
               <div>
                 <div class="text-xs font-semibold text-slate-900">{{ ev.label }}</div>
                 <div class="mt-0.5 text-[11px] text-slate-500">{{ ev.desc }}</div>
               </div>
-            </label>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="form.enabled" type="checkbox" class="rounded border-slate-300" />
-          保存后立即启用告警推送
-        </label>
+        <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.enabled = !form.enabled">
+          <UiSwitch v-model="form.enabled" size="sm" label="保存后立即启用告警推送" />
+          <span>保存后立即启用告警推送</span>
+        </div>
         <div class="flex items-center gap-2">
           <button
             type="button"

@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { askConfirm } from '../composables/confirm'
 import { Shield, RefreshCw, Plus, Trash2, Globe, Lock, AlertCircle, Power, Copy, ShieldCheck, Ban } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import UiSelect from '../components/ui/UiSelect.vue'
 import { apiFetch } from '../api'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
@@ -212,15 +213,27 @@ function copyInstallCmd() {
           placeholder="端口或范围（如 443 或 8000:8100）"
           class="w-52 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs focus:border-slate-900 focus:outline-none"
         />
-        <select v-model="ruleForm.proto" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs">
-          <option value="tcp">TCP</option>
-          <option value="udp">UDP</option>
-          <option value="any">TCP + UDP</option>
-        </select>
-        <select v-model="ruleForm.action" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs">
-          <option value="allow">放行 (ALLOW)</option>
-          <option value="deny">封禁 (DENY)</option>
-        </select>
+        <div class="w-32">
+          <UiSelect
+            v-model="ruleForm.proto"
+            size="sm"
+            :options="[
+              { value: 'tcp', label: 'TCP' },
+              { value: 'udp', label: 'UDP' },
+              { value: 'any', label: 'TCP + UDP' },
+            ]"
+          />
+        </div>
+        <div class="w-36">
+          <UiSelect
+            v-model="ruleForm.action"
+            size="sm"
+            :options="[
+              { value: 'allow', label: '放行 (ALLOW)' },
+              { value: 'deny', label: '封禁 (DENY)' },
+            ]"
+          />
+        </div>
         <input
           v-model="ruleForm.comment"
           placeholder="备注（可选）"

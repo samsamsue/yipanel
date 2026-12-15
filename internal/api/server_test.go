@@ -201,4 +201,28 @@ func TestPanelThemeSettings(t *testing.T) {
 	if getBody["panel_theme"] != "emerald" || getBody["panel_sidebar_style"] != "dark" || getBody["panel_title"] != "广州 · yiuios" {
 		t.Fatalf("settings did not reflect saved appearance: %+v", getBody)
 	}
+
+	// Custom hex color validation & persistence
+	badHex := doReq(srv, http.MethodPut, "/api/settings", map[string]string{
+		"panel_theme":        "custom",
+		"panel_custom_color": "not-a-hex",
+	}, cookies, nil)
+	if badHex.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid custom color, got %d", badHex.Code)
+	}
+
+	okCustom := doReq(srv, http.MethodPut, "/api/settings", map[string]string{
+		"panel_theme":        "custom",
+		"panel_custom_color": "#1677FF",
+	}, cookies, nil)
+	if okCustom.Code != http.StatusOK {
+		t.Fatalf("save custom color failed (%d): %s", okCustom.Code, okCustom.Body.String())
+	}
+
+	stRec3 := doReq(srv, http.MethodGet, "/api/auth/status", nil, nil, nil)
+	var stBody3 map[string]any
+	_ = json.Unmarshal(stRec3.Body.Bytes(), &stBody3)
+	if stBody3["panel_theme"] != "custom" || stBody3["panel_custom_color"] != "#1677ff" {
+		t.Fatalf("auth/status did not reflect custom color: %+v", stBody3)
+	}
 }

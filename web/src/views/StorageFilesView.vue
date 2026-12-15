@@ -262,14 +262,19 @@ function fmtTime(ts: number) {
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <select
-          v-model="restoreDbId"
-          class="rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-800"
-        >
-          <option v-for="d in databases" :key="d.id" :value="d.id">
-            {{ d.stack }} ({{ d.type }}{{ d.database ? ` / ${d.database}` : '' }}){{ d.running ? '' : ' [已停止]' }}
-          </option>
-        </select>
+        <div class="w-64">
+          <UiSelect
+            v-model="restoreDbId"
+            size="sm"
+            mono
+            :options="
+              databases.map((d) => ({
+                value: d.id,
+                label: `${d.stack} (${d.type}${d.database ? ' / ' + d.database : ''})${d.running ? '' : ' [已停止]'}`,
+              }))
+            "
+          />
+        </div>
         <button
           :disabled="restoring || !restoreDbId"
           class="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50"

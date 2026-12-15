@@ -393,13 +393,12 @@ async function handleSave() {
               <label class="mb-1 block text-xs font-medium text-slate-700">
                 构建分支 <span v-if="branchesLoading" class="text-[10px] text-slate-400">(拉取中...)</span>
               </label>
-              <select
+              <UiSelect
                 v-if="branches.length > 0"
                 v-model="form.branch"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
-              >
-                <option v-for="b in branches" :key="b" :value="b">{{ b }}</option>
-              </select>
+                mono
+                :options="branches.map((b) => ({ value: b, label: b }))"
+              />
               <input v-else v-model="form.branch" placeholder="main" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs focus:border-slate-900 focus:outline-none" />
             </div>
             <div>
@@ -433,11 +432,14 @@ async function handleSave() {
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">HTTPS 证书</label>
-            <select v-model="form.tls_mode" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-              <option value="auto">自动 HTTPS (推荐)</option>
-              <option value="dns">DNS 泛域名</option>
-              <option value="off">仅 HTTP</option>
-            </select>
+            <UiSelect
+              v-model="form.tls_mode"
+              :options="[
+                { value: 'auto', label: '自动 HTTPS (推荐)' },
+                { value: 'dns', label: 'DNS 泛域名' },
+                { value: 'off', label: '仅 HTTP' },
+              ]"
+            />
           </div>
         </div>
 
@@ -447,14 +449,20 @@ async function handleSave() {
             <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
               <Sparkles class="h-3.5 w-3.5" /> 构建与运行模式
             </label>
-            <select v-model="form.framework" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium">
-              <option value="auto">自动识别（推荐：Dockerfile / Node 前后端 / PHP / 静态）</option>
-              <option value="node_server">Node.js 后端服务（免 Dockerfile：Express / Koa / Nest / Next）</option>
-              <option value="node_static">Node 前端静态（Vue / Vite / React / Astro）</option>
-              <option value="php">PHP 项目（自动软链 + php-fpm）</option>
-              <option value="docker">Dockerfile 容器（蓝绿零停机切流）</option>
-              <option value="static">纯静态 HTML（免构建直接发布）</option>
-            </select>
+            <div class="w-full max-w-sm">
+              <UiSelect
+                v-model="form.framework"
+                size="sm"
+                :options="[
+                  { value: 'auto', label: '自动识别（推荐）', desc: 'Dockerfile / Node 前后端 / PHP / 静态' },
+                  { value: 'node_server', label: 'Node.js 后端服务', desc: '免 Dockerfile：Express / Koa / Nest / Next' },
+                  { value: 'node_static', label: 'Node 前端静态', desc: 'Vue / Vite / React / Astro' },
+                  { value: 'php', label: 'PHP 项目', desc: '自动软链 + php-fpm' },
+                  { value: 'docker', label: 'Dockerfile 容器', desc: '蓝绿零停机切流' },
+                  { value: 'static', label: '纯静态 HTML', desc: '免构建直接发布' },
+                ]"
+              />
+            </div>
           </div>
 
           <div v-if="form.framework === 'auto' || form.framework === 'node_static' || form.framework === 'node_server'" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -483,13 +491,15 @@ async function handleSave() {
             </div>
             <div v-if="form.framework === 'auto' || form.framework === 'node_server' || form.framework === 'docker'">
               <label class="mb-1 block text-[11px] font-medium text-slate-600">服务监听端口（Node / Docker）</label>
-              <input v-model.number="form.container_port" type="number" min="1" max="65535" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
+              <UiNumberInput v-model="form.container_port" :min="1" :max="65535" :controls="false" size="sm" placeholder="3000" />
             </div>
             <div v-if="form.framework === 'auto' || form.framework === 'node_server' || form.framework === 'docker'">
-              <label class="mb-1 block text-[11px] font-medium text-slate-600">容器内存上限（MB）</label>
+              <label class="mb-1 block text-[11px] font-medium text-slate-600">容器内存上限</label>
               <div class="flex items-center gap-1.5">
-                <input v-model.number="form.mem_limit_mb" type="number" min="64" max="32768" step="64" class="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
-                <button v-for="m in [256, 512, 1024, 2048]" :key="m" type="button" class="rounded border border-slate-200 bg-white px-1.5 py-1 font-mono text-[10px] text-slate-600 hover:border-slate-900" @click="form.mem_limit_mb = m">{{ m >= 1024 ? (m/1024) + 'G' : m + 'M' }}</button>
+                <div class="w-28 shrink-0">
+                  <UiNumberInput v-model="form.mem_limit_mb" :min="64" :max="32768" :step="64" :controls="false" unit="MB" size="sm" />
+                </div>
+                <button v-for="m in [256, 512, 1024, 2048]" :key="m" type="button" class="rounded-lg border border-slate-200 bg-white px-1.5 py-1 font-mono text-[10px] text-slate-600 hover:border-slate-900" @click="form.mem_limit_mb = m">{{ m >= 1024 ? (m/1024) + 'G' : m + 'M' }}</button>
               </div>
             </div>
           </div>
@@ -520,9 +530,9 @@ async function handleSave() {
               <input v-model="vm.host_path" placeholder="宿主机路径或相对名 (如 uploads)" class="min-w-[150px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
               <span class="text-slate-400">:</span>
               <input v-model="vm.container_path" placeholder="容器内路径 (如 /app/uploads)" class="min-w-[150px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
-              <label class="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600">
-                <input v-model="vm.read_only" type="checkbox" class="rounded border-slate-300" /> 只读
-              </label>
+              <div class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600 transition hover:border-slate-300" @click="vm.read_only = !vm.read_only">
+                <UiCheckbox v-model="vm.read_only" /> <span>只读</span>
+              </div>
               <button type="button" class="rounded p-1 text-slate-400 hover:text-red-600" @click="form.volumes.splice(idx, 1)">
                 <Trash2 class="h-4 w-4" />
               </button>
@@ -532,25 +542,27 @@ async function handleSave() {
           <div v-if="form.framework === 'php' || form.framework === 'auto'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label class="mb-1 block text-[11px] font-medium text-slate-600">PHP 环境栈 / 版本</label>
-              <select v-model="form.php_version" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
-                <optgroup v-if="phpStacks.length > 0" label="环境工坊 PHP 栈（推荐）">
-                  <option v-for="t in phpStacks" :key="t.stack_name" :value="'stack:' + t.stack_name">
-                    环境栈：{{ t.label }} ({{ t.container }})
-                  </option>
-                </optgroup>
-                <optgroup label="共享 PHP 运行时">
-                  <option value="8.2">共享 PHP 8.2</option>
-                  <option value="8.3">共享 PHP 8.3</option>
-                </optgroup>
-              </select>
+              <UiSelect
+                v-model="form.php_version"
+                size="sm"
+                :options="[
+                  ...phpStacks.map((t) => ({ value: 'stack:' + t.stack_name, label: `环境栈：${t.label}`, desc: t.container })),
+                  { value: '8.2', label: '共享 PHP 8.2' },
+                  { value: '8.3', label: '共享 PHP 8.3' },
+                ]"
+              />
             </div>
             <div>
               <label class="mb-1 block text-[11px] font-medium text-slate-600">PHP 伪静态预设</label>
-              <select v-model="form.rewrite_preset" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
-                <option value="default">默认 / Laravel</option>
-                <option value="thinkphp">ThinkPHP</option>
-                <option value="wordpress">WordPress</option>
-              </select>
+              <UiSelect
+                v-model="form.rewrite_preset"
+                size="sm"
+                :options="[
+                  { value: 'default', label: '默认 / Laravel' },
+                  { value: 'thinkphp', label: 'ThinkPHP' },
+                  { value: 'wordpress', label: 'WordPress' },
+                ]"
+              />
             </div>
           </div>
         </div>
@@ -626,18 +638,18 @@ async function handleSave() {
         </div>
 
         <!-- Auto Webhook Installation -->
-        <div class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
-          <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
-            <input v-model="form.auto_deploy" type="checkbox" class="rounded border-slate-300" />
-            收到 GitHub Push Webhook 时自动部署（仅匹配当前分支）
-          </label>
+        <div class="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
+          <div class="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-800" @click="form.auto_deploy = !form.auto_deploy">
+            <UiSwitch v-model="form.auto_deploy" size="sm" label="Push 自动部署" />
+            <span>收到 GitHub Push Webhook 时自动部署（仅匹配当前分支）</span>
+          </div>
 
           <div v-if="!editingProject && githubConnected" class="space-y-2 pt-1">
-            <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-              <input v-model="form.install_webhook" type="checkbox" class="rounded border-slate-300" />
+            <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.install_webhook = !form.install_webhook">
+              <UiSwitch v-model="form.install_webhook" size="sm" label="自动安装 Webhook" />
               <Webhook class="h-3.5 w-3.5 text-slate-600" />
-              导入后自动调用 GitHub API 在仓库中安装 Webhook（免手动配置）
-            </label>
+              <span>导入后自动调用 GitHub API 在仓库中安装 Webhook（免手动配置）</span>
+            </div>
             <div v-if="form.install_webhook">
               <input
                 v-model="form.public_url"
@@ -650,10 +662,10 @@ async function handleSave() {
       </div>
 
       <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-3.5">
-        <label v-if="!editingProject" class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="form.deploy_now" type="checkbox" class="rounded border-slate-300" />
-          保存后立即触发首次部署
-        </label>
+        <div v-if="!editingProject" class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.deploy_now = !form.deploy_now">
+          <UiSwitch v-model="form.deploy_now" size="sm" label="保存后立即触发首次部署" />
+          <span>保存后立即触发首次部署</span>
+        </div>
         <span v-else class="text-xs text-slate-400">保存后可点击“立即部署”生效</span>
 
         <div class="flex items-center gap-2.5">

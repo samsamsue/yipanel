@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { askConfirm } from '../composables/confirm'
+import { askPrompt } from '../composables/prompt'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -85,7 +86,13 @@ function openEditor(entry: FileEntry) {
 }
 
 async function createFolder() {
-  const name = prompt('请输入新建目录名称：')
+  const name = await askPrompt({
+    title: '新建目录',
+    message: `将在 ${currentPath.value} 下创建子目录`,
+    placeholder: '例如：uploads 或 config',
+    confirmText: '创建目录',
+    mono: true,
+  })
   if (!name?.trim()) return
   try {
     await apiFetch('/api/files/mkdir', {
@@ -100,7 +107,13 @@ async function createFolder() {
 }
 
 async function createFile() {
-  const name = prompt('请输入新建文件名（如 .env 或 index.php）：')
+  const name = await askPrompt({
+    title: '新建文件',
+    message: `将在 ${currentPath.value} 下创建空白文件并直接打开编辑`,
+    placeholder: '例如：.env 或 index.php',
+    confirmText: '创建并编辑',
+    mono: true,
+  })
   if (!name?.trim()) return
   const target = `${currentPath.value}/${name.trim()}`
   try {
@@ -167,7 +180,13 @@ async function makeWebWritable(entry: FileEntry) {
 }
 
 async function renameEntry(entry: FileEntry) {
-  const next = prompt('请输入新名称：', entry.name)
+  const next = await askPrompt({
+    title: '重命名',
+    message: `原名称：${entry.name}`,
+    defaultValue: entry.name,
+    confirmText: '确认重命名',
+    mono: true,
+  })
   if (!next?.trim() || next.trim() === entry.name) return
   const parent = entry.path.split('/').slice(0, -1).join('/')
   try {

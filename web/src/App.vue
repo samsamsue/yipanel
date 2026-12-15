@@ -6,6 +6,7 @@ import {
   Globe,
   GitBranch,
   ShieldCheck,
+  ShieldAlert,
   Flame,
   Layers,
   Box,
@@ -35,6 +36,7 @@ import { apiFetch } from './api'
 import { themeState, commitSavedAppearance } from './composables/theme'
 import PageSkeleton from './components/PageSkeleton.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import PromptDialog from './components/PromptDialog.vue'
 import CommandPalette from './components/CommandPalette.vue'
 
 const route = useRoute()
@@ -119,6 +121,7 @@ const navGroups = [
     items: [
       { to: '/cron', label: '计划任务', icon: Clock },
       { to: '/firewall', label: '防火墙与端口', icon: Flame },
+      { to: '/security/threats', label: '入侵与攻击分析', icon: ShieldAlert },
       { to: '/audit', label: '审计日志', icon: History },
       { to: '/settings', label: '系统设置', icon: Settings },
     ],
@@ -270,7 +273,6 @@ async function logout() {
   <!-- Auth Screen (Setup / Login) -->
   <div v-else-if="!authenticated" class="yp-auth-bg flex min-h-screen items-center justify-center p-4">
     <div class="w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
-      <div class="yp-topbar-strip h-1 w-full" />
       <div class="p-8">
       <div class="mb-6 flex items-center justify-between">
         <div class="flex items-center gap-3">
@@ -278,19 +280,11 @@ async function logout() {
             <Layers class="h-5 w-5" />
           </div>
           <div>
-            <h1 class="text-base font-bold tracking-tight text-slate-900">YiPanel</h1>
+            <h1 class="truncate text-base font-bold tracking-tight text-slate-900">{{ themeState.title || 'YiPanel' }}</h1>
             <p class="text-xs text-slate-500">极简容器化服务器面板</p>
           </div>
         </div>
         <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">v{{ appVersion }}</span>
-      </div>
-
-      <div
-        v-if="themeState.title"
-        class="yp-server-badge mb-4 inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
-      >
-        <span class="yp-server-dot h-2 w-2 shrink-0 rounded-full" />
-        <span class="truncate">{{ themeState.title }}</span>
       </div>
 
       <h2 class="text-sm font-semibold text-slate-900">
@@ -378,30 +372,24 @@ async function logout() {
   </div>
 
   <!-- Main Workspace -->
-  <div v-else class="flex min-h-screen flex-col bg-slate-50">
-    <!-- Global 3px Theme Identity Strip -->
-    <div class="yp-topbar-strip sticky top-0 z-30 h-[3px] w-full shrink-0" />
-
-    <div class="flex min-h-0 flex-1">
+  <div v-else class="flex min-h-screen bg-slate-50">
     <!-- Desktop Collapsible Sidebar -->
     <aside
-      class="yp-sidebar sticky top-[3px] hidden h-[calc(100vh-3px)] shrink-0 flex-col border-r transition-all duration-200 md:flex"
+      class="yp-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-all duration-200 md:flex"
       :class="sidebarCollapsed ? 'w-[68px]' : 'w-56'"
     >
       <div class="yp-sb-divider flex items-center justify-between border-b px-3.5 py-4">
         <RouterLink
           to="/overview"
           class="flex min-w-0 items-center gap-2.5"
-          :title="sidebarCollapsed && themeState.title ? `YiPanel · ${themeState.title}` : undefined"
+          :title="sidebarCollapsed ? (themeState.title || 'YiPanel') : undefined"
         >
           <div class="yp-sb-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-xs">
             <Layers class="h-4 w-4" />
           </div>
           <div v-if="!sidebarCollapsed" class="min-w-0">
-            <div class="yp-sb-brand truncate text-sm font-bold tracking-tight">YiPanel</div>
-            <div class="yp-sb-muted truncate font-mono text-[10px]">
-              {{ themeState.title || `v${appVersion}` }}
-            </div>
+            <div class="yp-sb-brand truncate text-sm font-bold tracking-tight">{{ themeState.title || 'YiPanel' }}</div>
+            <div class="yp-sb-muted font-mono text-[10px]">v{{ appVersion }}</div>
           </div>
         </RouterLink>
         <button
@@ -483,8 +471,8 @@ async function logout() {
                 <Layers class="h-4 w-4" />
               </div>
               <div class="min-w-0">
-                <div class="yp-sb-brand truncate text-sm font-bold">YiPanel</div>
-                <div v-if="themeState.title" class="yp-sb-muted truncate text-[10px]">{{ themeState.title }}</div>
+                <div class="yp-sb-brand truncate text-sm font-bold">{{ themeState.title || 'YiPanel' }}</div>
+                <div class="yp-sb-muted font-mono text-[10px]">v{{ appVersion }}</div>
               </div>
             </div>
             <button class="yp-sb-item rounded-lg p-1" @click="mobileMenuOpen = false">
@@ -520,7 +508,7 @@ async function logout() {
 
     <!-- Main Content -->
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="sticky top-[3px] z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-6 py-3.5 backdrop-blur-md">
+      <header class="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-6 py-3.5 backdrop-blur-md">
         <div class="flex min-w-0 items-center gap-3">
           <button
             class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 md:hidden"
@@ -543,17 +531,6 @@ async function logout() {
         </div>
 
         <div class="flex shrink-0 items-center gap-2">
-          <!-- Server Identity Badge (click to customize theme/name) -->
-          <RouterLink
-            v-if="themeState.title"
-            to="/settings/appearance"
-            class="yp-server-badge hidden max-w-[180px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-90 sm:inline-flex"
-            title="点击修改服务器主题配色与识别标识"
-          >
-            <span class="yp-server-dot h-2 w-2 shrink-0 rounded-full" />
-            <span class="truncate">{{ themeState.title }}</span>
-          </RouterLink>
-
           <!-- Command Palette Trigger -->
           <button
             type="button"
@@ -601,11 +578,11 @@ async function logout() {
         </RouterView>
       </main>
     </div>
-    </div>
   </div>
 
   <!-- Global Branded Confirm Dialog & Ctrl+K Command Palette -->
   <ConfirmDialog />
+  <PromptDialog />
   <CommandPalette :open="paletteOpen" @close="paletteOpen = false" />
 
   <!-- Stackable Animated Toast Queue -->

@@ -20,7 +20,7 @@ import (
 	"ypanel/internal/store"
 )
 
-var Version = "1.0.3"
+var Version = "1.1.0"
 
 func main() {
 	cfg := config.Load()

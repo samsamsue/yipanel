@@ -6,10 +6,20 @@ import (
 	"bufio"
 	"math"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+)
+
+var (
+	netMu     sync.Mutex
+	prevNetRx uint64
+	prevNetTx uint64
+	prevNetAt time.Time
 )
 
 func Collect(diskPath string) Metrics {
@@ -23,6 +33,7 @@ func Collect(diskPath string) Metrics {
 	m.CPUPercent = sampleCPUPercent(120 * time.Millisecond)
 
 	// 2. Memory & Swap from /proc/meminfo
+	var memTotalKB uint64
 	if f, err := os.Open("/proc/meminfo"); err == nil {
 		vals := map[string]uint64{}
 		sc := bufio.NewScanner(f)
@@ -38,6 +49,7 @@ func Collect(diskPath string) Metrics {
 		_ = f.Close()
 
 		memTotal := vals["MemTotal"]
+		memTotalKB = memTotal
 		memAvail := vals["MemAvailable"]
 		if memAvail == 0 {
 			memAvail = vals["MemFree"] + vals["Buffers"] + vals["Cached"]
@@ -106,7 +118,148 @@ func Collect(diskPath string) Metrics {
 		m.DiskPercent = round1(float64(usedBytes) * 100 / float64(totalBytes))
 	}
 
+	// 6. Real-time Network Throughput from /proc/net/dev
+	rxB, txB := readNetBytes()
+	now := time.Now()
+	netMu.Lock()
+	if !prevNetAt.IsZero() {
+		dt := now.Sub(prevNetAt).Seconds()
+		if dt >= 0.2 && dt <= 60 {
+			if rxB >= prevNetRx {
+				m.NetRxKBps = round1(float64(rxB-prevNetRx) / 1024.0 / dt)
+			}
+			if txB >= prevNetTx {
+				m.NetTxKBps = round1(float64(txB-prevNetTx) / 1024.0 / dt)
+			}
+		}
+	}
+	prevNetRx = rxB
+	prevNetTx = txB
+	prevNetAt = now
+	netMu.Unlock()
+	m.NetRxTotalMB = round1(float64(rxB) / (1024.0 * 1024.0))
+	m.NetTxTotalMB = round1(float64(txB) / (1024.0 * 1024.0))
+
+	// 7. Top 5 Memory Processes from /proc
+	m.TopProcesses = readTopMemProcesses(memTotalKB, 5)
+
 	return m
+}
+
+func isVirtualNIC(name string) bool {
+	if name == "lo" {
+		return true
+	}
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "cni", "flannel", "cali", "kube", "tun", "tap"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func readNetBytes() (rxTotal, txTotal uint64) {
+	f, err := os.Open("/proc/net/dev")
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+
+	var physRx, physTx uint64
+	var anyRx, anyTx uint64
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		iface, rest, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		iface = strings.TrimSpace(iface)
+		if iface == "lo" {
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) < 9 {
+			continue
+		}
+		rx, _ := strconv.ParseUint(fields[0], 10, 64)
+		tx, _ := strconv.ParseUint(fields[8], 10, 64)
+		anyRx += rx
+		anyTx += tx
+		if !isVirtualNIC(iface) {
+			physRx += rx
+			physTx += tx
+		}
+	}
+	if physRx > 0 || physTx > 0 {
+		return physRx, physTx
+	}
+	return anyRx, anyTx
+}
+
+func readTopMemProcesses(memTotalKB uint64, limit int) []TopProcess {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	list := make([]TopProcess, 0, 64)
+	for _, ent := range entries {
+		if !ent.IsDir() {
+			continue
+		}
+		pid, err := strconv.Atoi(ent.Name())
+		if err != nil || pid <= 0 {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join("/proc", ent.Name(), "status"))
+		if err != nil {
+			continue
+		}
+		var name string
+		var rssKB uint64
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "Name:") {
+				name = strings.TrimSpace(strings.TrimPrefix(line, "Name:"))
+			} else if strings.HasPrefix(line, "VmRSS:") {
+				fields := strings.Fields(strings.TrimPrefix(line, "VmRSS:"))
+				if len(fields) >= 1 {
+					rssKB, _ = strconv.ParseUint(fields[0], 10, 64)
+				}
+				break
+			}
+		}
+		if rssKB == 0 || name == "" {
+			continue
+		}
+		pct := 0.0
+		if memTotalKB > 0 {
+			pct = round1(float64(rssKB) * 100.0 / float64(memTotalKB))
+		}
+		list = append(list, TopProcess{
+			PID:        pid,
+			Name:       name,
+			MemMB:      round1(float64(rssKB) / 1024.0),
+			MemPercent: pct,
+		})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].MemMB > list[j].MemMB
+	})
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	// Enrich only top N with short command line for readability
+	for i := range list {
+		raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(list[i].PID), "cmdline"))
+		if err == nil && len(raw) > 0 {
+			cmd := strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
+			if len(cmd) > 72 {
+				cmd = cmd[:72] + "…"
+			}
+			list[i].Cmd = cmd
+		}
+	}
+	return list
 }
 
 func readCPUStat() (idle, total uint64) {

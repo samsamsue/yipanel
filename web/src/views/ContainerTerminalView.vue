@@ -3,6 +3,7 @@ import { ref, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Terminal, Play, Square, Trash2 } from 'lucide-vue-next'
 import { apiUrl } from '../api'
+import UiSelect from '../components/ui/UiSelect.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -157,10 +158,17 @@ onBeforeUnmount(() => abortCtrl?.abort())
       </div>
 
       <div class="flex items-center gap-2">
-        <select v-model="shell" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs focus:border-slate-900 focus:outline-none">
-          <option value="/bin/sh">/bin/sh</option>
-          <option value="/bin/bash">/bin/bash</option>
-        </select>
+        <div class="w-32">
+          <UiSelect
+            v-model="shell"
+            size="sm"
+            mono
+            :options="[
+              { value: '/bin/sh', label: '/bin/sh' },
+              { value: '/bin/bash', label: '/bin/bash' },
+            ]"
+          />
+        </div>
         <button
           type="button"
           class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"

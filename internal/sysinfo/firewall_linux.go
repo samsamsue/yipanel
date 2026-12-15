@@ -5,6 +5,7 @@ package sysinfo
 import (
 	"context"
 	"fmt"
+	"net"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -349,4 +350,56 @@ func SetFirewallEnabled(ctx context.Context, enabled bool, protectedPorts []int)
 	}
 
 	return fmt.Errorf("宿主机未检测到 UFW 或 firewalld")
+}
+
+// BlockIP adds an inbound deny rule for a specific remote IPv4/IPv6 address with safety guards.
+func BlockIP(ctx context.Context, rawIP, callerIP, comment string) error {
+	ip := net.ParseIP(strings.TrimSpace(rawIP))
+	if ip == nil {
+		return fmt.Errorf("无效的 IP 地址：%s", rawIP)
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+		return fmt.Errorf("安全保护：禁止封禁本地回环或内网地址 %s", ip.String())
+	}
+	if caller := net.ParseIP(strings.TrimSpace(callerIP)); caller != nil && caller.Equal(ip) {
+		return fmt.Errorf("安全保护：禁止封禁你当前正在连接的管理 IP (%s)", ip.String())
+	}
+	if comment == "" {
+		comment = "ypanel-threat-block"
+	}
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(cCtx, "ufw", "insert", "1", "deny", "from", ip.String(), "to", "any", "comment", comment).CombinedOutput()
+		if err != nil {
+			// Fallback without insert 1 (if ufw has no rules yet)
+			cCtx2, cancel2 := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel2()
+			out2, err2 := exec.CommandContext(cCtx2, "ufw", "deny", "from", ip.String(), "to", "any", "comment", comment).CombinedOutput()
+			if err2 != nil {
+				return fmt.Errorf("UFW 封禁失败: %s %s", strings.TrimSpace(string(out)), strings.TrimSpace(string(out2)))
+			}
+		}
+		return nil
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		family := "ipv4"
+		if ip.To4() == nil {
+			family = "ipv6"
+		}
+		rule := fmt.Sprintf("rule family=%s source address=%s drop", family, ip.String())
+		cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		if out, err := exec.CommandContext(cCtx, "firewall-cmd", "--permanent", "--add-rich-rule="+rule).CombinedOutput(); err != nil {
+			return fmt.Errorf("firewalld 封禁失败: %s", strings.TrimSpace(string(out)))
+		}
+		rCtx, rCancel := context.WithTimeout(ctx, 8*time.Second)
+		defer rCancel()
+		_, _ = exec.CommandContext(rCtx, "firewall-cmd", "--reload").CombinedOutput()
+		return nil
+	}
+
+	return fmt.Errorf("宿主机未安装 UFW 或 firewalld，请先在「防火墙与端口」页面安装防火墙")
 }

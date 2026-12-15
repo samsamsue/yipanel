@@ -53,3 +53,7 @@ func DeleteFirewallRule(_ context.Context, _ string) error {
 func SetFirewallEnabled(_ context.Context, _ bool, _ []int) error {
 	return fmt.Errorf("防火墙管理仅在 Linux 宿主机上支持")
 }
+
+func BlockIP(ctx context.Context, rawIP, callerIP, comment string) error {
+	return fmt.Errorf("当前系统不支持宿主机防火墙封禁 IP")
+}

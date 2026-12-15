@@ -23,6 +23,9 @@ import {
   Layers,
 } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import UiSelect from '../components/ui/UiSelect.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import UiNumberInput from '../components/ui/UiNumberInput.vue'
 import { apiFetch, apiUrl } from '../api'
 
 interface DBInst {
@@ -300,30 +303,35 @@ function fmtTime(ts: number) {
           <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
             <CloudUpload class="h-4 w-4 text-sky-600" /> 手动备份目标
           </div>
-          <select
-            v-model.number="selectedStorageId"
-            class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-slate-900 focus:outline-none"
-          >
-            <option :value="0">仅保存到服务器本地</option>
-            <option v-for="st in storages" :key="st.id" :value="st.id">
-              同步至 {{ st.name }} ({{ st.provider.toUpperCase() }}){{ st.is_default ? ' · 默认' : '' }}
-            </option>
-          </select>
-
-          <label v-if="selectedStorageId > 0" class="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
-            <input v-model="keepLocal" type="checkbox" class="rounded border-slate-300" />
-            同时保留本地副本
-          </label>
-
-          <div class="flex items-center gap-1.5 text-xs text-slate-600">
-            <span>保留份数</span>
-            <input
-              v-model.number="keepCount"
-              type="number"
-              min="1"
-              max="100"
-              class="w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center font-mono text-xs"
+          <div class="w-60">
+            <UiSelect
+              :model-value="selectedStorageId"
+              size="sm"
+              :options="[
+                { value: 0, label: '仅保存到服务器本地' },
+                ...storages.map((st) => ({
+                  value: st.id,
+                  label: `同步至 ${st.name} (${st.provider.toUpperCase()})${st.is_default ? ' · 默认' : ''}`,
+                })),
+              ]"
+              @update:model-value="(v) => (selectedStorageId = Number(v))"
             />
+          </div>
+
+          <div
+            v-if="selectedStorageId > 0"
+            class="flex cursor-pointer items-center gap-2 text-xs text-slate-600"
+            @click="keepLocal = !keepLocal"
+          >
+            <UiSwitch v-model="keepLocal" size="sm" label="同时保留本地副本" />
+            <span>同时保留本地副本</span>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs text-slate-600">
+            <span>保留</span>
+            <div class="w-28">
+              <UiNumberInput v-model="keepCount" :min="1" :max="100" unit="份" size="sm" />
+            </div>
           </div>
         </div>
 

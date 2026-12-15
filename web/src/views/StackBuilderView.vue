@@ -3,6 +3,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Layers, Cpu, AlertTriangle, Eye, Rocket, Save, Check, RefreshCw } from 'lucide-vue-next'
 import { apiFetch } from '../api'
+import UiSelect from '../components/ui/UiSelect.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import UiNumberInput from '../components/ui/UiNumberInput.vue'
 import PageSkeleton from '../components/PageSkeleton.vue'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
@@ -124,8 +127,7 @@ async function refreshVersionsOnline() {
   }
 }
 
-function onVersionChange(it: CompItem, ev: Event) {
-  const val = (ev.target as HTMLSelectElement).value
+function onVersionSelect(it: CompItem, val: string) {
   if (val === '__custom__') {
     it.customVer = true
   } else {
@@ -335,43 +337,44 @@ async function saveStack(startNow: boolean) {
               class="rounded-2xl border p-4 transition"
               :class="it.enabled ? 'border-slate-900 bg-slate-50/60' : 'border-slate-200 bg-white'"
             >
-              <div class="flex items-start justify-between gap-3">
-                <label class="flex cursor-pointer items-start gap-3">
-                  <input v-model="it.enabled" type="checkbox" class="mt-0.5 rounded border-slate-300" />
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="flex cursor-pointer items-start gap-3" @click="it.enabled = !it.enabled">
+                  <UiSwitch v-model="it.enabled" size="sm" :label="it.label" class="mt-0.5" />
                   <div>
                     <div class="text-xs font-semibold text-slate-900">{{ it.label }}</div>
                     <div class="text-[11px] text-slate-500">{{ it.desc }}</div>
                   </div>
-                </label>
+                </div>
 
                 <div v-if="it.enabled" class="flex shrink-0 items-center gap-2">
-                  <template v-if="!it.customVer">
-                    <select
-                      :value="it.versions.includes(it.version) ? it.version : '__custom__'"
-                      class="rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-xs"
-                      @change="onVersionChange(it, $event)"
-                    >
-                      <option v-for="v in it.versions" :key="v" :value="v">v{{ v }}</option>
-                      <option value="__custom__">自定义标签...</option>
-                    </select>
-                  </template>
+                  <div v-if="!it.customVer" class="w-32">
+                    <UiSelect
+                      :model-value="it.versions.includes(it.version) ? it.version : '__custom__'"
+                      size="sm"
+                      mono
+                      :options="[
+                        ...it.versions.map((v) => ({ value: v, label: 'v' + v })),
+                        { value: '__custom__', label: '自定义标签...' },
+                      ]"
+                      @update:model-value="(val) => onVersionSelect(it, String(val))"
+                    />
+                  </div>
                   <div v-else class="flex items-center gap-1">
                     <input
                       v-model="it.version"
                       placeholder="如 8.2.28"
-                      class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono text-xs focus:border-slate-900 focus:outline-none"
+                      class="w-24 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-slate-900 focus:outline-none"
                     />
                     <button
                       type="button"
-                      class="rounded border border-slate-200 bg-white px-1.5 py-1 text-[10px] text-slate-500 hover:text-slate-900"
+                      class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] text-slate-500 hover:text-slate-900"
                       @click="it.customVer = false; it.version = it.versions[0] || it.version"
                     >
                       列表
                     </button>
                   </div>
-                  <div class="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
-                    <input v-model.number="it.mem_limit_mb" type="number" min="64" max="8192" step="64" class="w-14 font-mono text-right focus:outline-none" />
-                    <span class="text-[10px] text-slate-400">MB</span>
+                  <div class="w-32">
+                    <UiNumberInput v-model="it.mem_limit_mb" :min="64" :max="8192" :step="64" unit="MB" size="sm" />
                   </div>
                 </div>
               </div>

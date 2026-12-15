@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Save, PlugZap, Cloud, Globe, Terminal, HardDrive, ShieldCheck } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import { apiFetch } from '../api'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import UiNumberInput from '../components/ui/UiNumberInput.vue'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
 const route = useRoute()
@@ -280,14 +282,14 @@ async function save() {
           </div>
 
           <div class="flex flex-wrap items-center gap-6 pt-1">
-            <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-              <input v-model="form.config.path_style" type="checkbox" class="rounded border-slate-300" />
-              使用 Path-Style 寻址（R2 / MinIO / B2 推荐开启；OSS / COS / AWS 取消勾选）
-            </label>
-            <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-              <input v-model="form.config.insecure_skip_verify" type="checkbox" class="rounded border-slate-300" />
-              忽略自签名 TLS 证书
-            </label>
+            <div class="flex cursor-pointer items-center gap-2 text-xs text-slate-700" @click="form.config.path_style = !form.config.path_style">
+              <UiSwitch v-model="form.config.path_style" size="sm" label="Path-Style 寻址" />
+              <span>使用 Path-Style 寻址（R2 / MinIO / B2 推荐开启；OSS / COS / AWS 关闭）</span>
+            </div>
+            <div class="flex cursor-pointer items-center gap-2 text-xs text-slate-700" @click="form.config.insecure_skip_verify = !form.config.insecure_skip_verify">
+              <UiSwitch v-model="form.config.insecure_skip_verify" size="sm" label="忽略自签名 TLS 证书" />
+              <span>忽略自签名 TLS 证书</span>
+            </div>
           </div>
         </div>
 
@@ -336,10 +338,10 @@ async function save() {
             </div>
           </div>
 
-          <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-            <input v-model="form.config.insecure_skip_verify" type="checkbox" class="rounded border-slate-300" />
-            忽略自签名 TLS 证书（内网 NAS HTTPS 常用）
-          </label>
+          <div class="flex cursor-pointer items-center gap-2 text-xs text-slate-700" @click="form.config.insecure_skip_verify = !form.config.insecure_skip_verify">
+            <UiSwitch v-model="form.config.insecure_skip_verify" size="sm" label="忽略自签名 TLS 证书" />
+            <span>忽略自签名 TLS 证书（内网 NAS HTTPS 常用）</span>
+          </div>
         </div>
 
         <!-- SFTP Config -->
@@ -355,12 +357,7 @@ async function save() {
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">SSH 端口</label>
-              <input
-                v-model.number="form.config.port"
-                type="number"
-                placeholder="22"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
-              />
+              <UiNumberInput v-model="form.config.port" :min="1" :max="65535" :controls="false" placeholder="22" />
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">用户名 *</label>
@@ -403,10 +400,10 @@ async function save() {
 
       <!-- Footer -->
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="form.is_default" type="checkbox" class="rounded border-slate-300" />
-          设为默认远程备份目标
-        </label>
+        <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.is_default = !form.is_default">
+          <UiSwitch v-model="form.is_default" size="sm" label="设为默认远程备份目标" />
+          <span>设为默认远程备份目标</span>
+        </div>
         <div class="flex items-center gap-2">
           <button
             type="button"

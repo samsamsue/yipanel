@@ -9,11 +9,12 @@ export type PanelThemeId =
   | 'amber'
   | 'rose'
   | 'teal'
+  | 'custom'
 
 export type SidebarStyleId = 'light' | 'tinted' | 'dark'
 
 export interface PanelThemePreset {
-  id: PanelThemeId
+  id: Exclude<PanelThemeId, 'custom'>
   name: string
   hint: string
   accent: string
@@ -23,6 +24,21 @@ export interface PanelThemePreset {
   text: string
   darkSidebar: string
   darkActive: string
+}
+
+export interface ResolvedPalette {
+  accent: string
+  accentHover: string
+  soft: string
+  border: string
+  text: string
+  tintedSbBg: string
+  tintedSbBorder: string
+  tintedSbHover: string
+  darkSidebar: string
+  darkActive: string
+  authGlowA: string
+  authGlowB: string
 }
 
 export const PANEL_THEMES: PanelThemePreset[] = [
@@ -134,10 +150,17 @@ export interface PanelAppearance {
   theme: PanelThemeId
   sidebarStyle: SidebarStyleId
   title: string
+  customColor: string
 }
 
-const VALID_THEMES = new Set<string>(PANEL_THEMES.map((t) => t.id))
+const VALID_THEMES = new Set<string>([...PANEL_THEMES.map((t) => t.id), 'custom'])
 const VALID_SIDEBARS = new Set<string>(SIDEBAR_STYLES.map((s) => s.id))
+const HEX_RE = /^#[0-9a-fA-F]{6}$/
+
+export function normalizeHexColor(val?: string | null, fallback = '#4f46e5'): string {
+  const v = (val || '').trim().toLowerCase()
+  return HEX_RE.test(v) ? v : fallback
+}
 
 export function normalizeTheme(val?: string | null): PanelThemeId {
   const v = (val || '').trim().toLowerCase()
@@ -149,27 +172,143 @@ export function normalizeSidebarStyle(val?: string | null): SidebarStyleId {
   return VALID_SIDEBARS.has(v) ? (v as SidebarStyleId) : 'light'
 }
 
-export function getThemePreset(id: PanelThemeId): PanelThemePreset {
-  return PANEL_THEMES.find((t) => t.id === id) || PANEL_THEMES[0]
+// --- Pure RGB <-> HSL palette derivation for arbitrary custom hex colors ---
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255
+  g /= 255
+  b /= 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  let h = 0
+  let s = 0
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    switch (max) {
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0)
+        break
+      case g:
+        h = (b - r) / d + 2
+        break
+      case b:
+        h = (r - g) / d + 4
+        break
+    }
+    h /= 6
+  }
+  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)]
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = Math.max(0, Math.min(100, s)) / 100
+  const ln = Math.max(0, Math.min(100, l)) / 100
+  const c = (1 - Math.abs(2 * ln - 1)) * sn
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = ln - c / 2
+  let r = 0
+  let g = 0
+  let b = 0
+  if (h < 60) [r, g, b] = [c, x, 0]
+  else if (h < 120) [r, g, b] = [x, c, 0]
+  else if (h < 180) [r, g, b] = [0, c, x]
+  else if (h < 240) [r, g, b] = [0, x, c]
+  else if (h < 300) [r, g, b] = [x, 0, c]
+  else [r, g, b] = [c, 0, x]
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, '0')
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`
+}
+
+export function derivePaletteFromHex(rawHex: string): ResolvedPalette {
+  const accent = normalizeHexColor(rawHex)
+  const [r, g, b] = hexToRgb(accent)
+  const [h, s, l] = rgbToHsl(r, g, b)
+  const tintS = s < 8 ? s : Math.max(35, Math.min(85, s))
+  const darkS = s < 8 ? s : Math.max(28, Math.min(62, s))
+  const hoverL = Math.max(12, l - 7)
+  const activeDarkL = Math.max(38, Math.min(54, l))
+
+  return {
+    accent,
+    accentHover: hslToHex(h, s, hoverL),
+    soft: hslToHex(h, tintS, 96),
+    border: hslToHex(h, tintS, 85),
+    text: hslToHex(h, Math.min(85, Math.max(s, 30)), 27),
+    tintedSbBg: hslToHex(h, tintS, 97),
+    tintedSbBorder: hslToHex(h, tintS, 89),
+    tintedSbHover: hslToHex(h, tintS, 93),
+    darkSidebar: hslToHex(h, darkS, 15),
+    darkActive: hslToHex(h, Math.min(90, Math.max(s, 20)), activeDarkL),
+    authGlowA: `rgba(${r}, ${g}, ${b}, 0.14)`,
+    authGlowB: `rgba(${r}, ${g}, ${b}, 0.07)`,
+  }
+}
+
+export function resolvePalette(theme: PanelThemeId, customColor: string): ResolvedPalette {
+  if (theme === 'custom') {
+    return derivePaletteFromHex(customColor)
+  }
+  const preset = PANEL_THEMES.find((t) => t.id === theme) || PANEL_THEMES[0]
+  return {
+    accent: preset.accent,
+    accentHover: preset.accentHover,
+    soft: preset.soft,
+    border: preset.border,
+    text: preset.text,
+    tintedSbBg: preset.soft,
+    tintedSbBorder: preset.border,
+    tintedSbHover: preset.soft,
+    darkSidebar: preset.darkSidebar,
+    darkActive: preset.darkActive,
+    authGlowA: 'rgba(99, 102, 241, 0.08)',
+    authGlowB: 'rgba(15, 23, 42, 0.06)',
+  }
+}
+
+const CUSTOM_CSS_VARS = [
+  '--yp-accent',
+  '--yp-accent-hover',
+  '--yp-accent-soft',
+  '--yp-accent-border',
+  '--yp-accent-text',
+  '--yp-tinted-sb-bg',
+  '--yp-tinted-sb-border',
+  '--yp-tinted-sb-hover',
+  '--yp-dark-sb-bg',
+  '--yp-dark-sb-active',
+  '--yp-auth-glow-a',
+  '--yp-auth-glow-b',
+]
 
 const CACHE_KEY = `ypanel_appearance_${typeof window !== 'undefined' ? window.location.origin + window.location.pathname : 'default'}`
 
-let currentRouteTitle = 'YiPanel'
+let currentRouteTitle = '仪表盘'
 
 export const themeState = reactive<{
   theme: PanelThemeId
   sidebarStyle: SidebarStyleId
   title: string
+  customColor: string
   saved: PanelAppearance
 }>({
   theme: 'slate',
   sidebarStyle: 'light',
   title: '',
+  customColor: '#4f46e5',
   saved: {
     theme: 'slate',
     sidebarStyle: 'light',
     title: '',
+    customColor: '#4f46e5',
   },
 })
 
@@ -192,8 +331,12 @@ export function syncDocumentTitle(routeTitle?: string) {
     currentRouteTitle = routeTitle
   }
   if (typeof document === 'undefined') return
-  const prefix = themeState.title.trim() ? `[${themeState.title.trim()}] ` : ''
-  document.title = `${prefix}${currentRouteTitle} · YiPanel`
+  const brand = themeState.title.trim()
+  if (brand) {
+    document.title = `${brand} · ${currentRouteTitle}`
+  } else {
+    document.title = `${currentRouteTitle} · YiPanel`
+  }
 }
 
 export function applyAppearanceToDOM(appearance?: Partial<PanelAppearance>) {
@@ -206,14 +349,38 @@ export function applyAppearanceToDOM(appearance?: Partial<PanelAppearance>) {
   if (appearance?.title !== undefined) {
     themeState.title = appearance.title.trim()
   }
+  if (appearance?.customColor !== undefined) {
+    themeState.customColor = normalizeHexColor(appearance.customColor, themeState.customColor)
+  }
+
+  const palette = resolvePalette(themeState.theme, themeState.customColor)
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement
     root.dataset.ypTheme = themeState.theme
     root.dataset.ypSidebar = themeState.sidebarStyle
+
+    if (themeState.theme === 'custom') {
+      root.style.setProperty('--yp-accent', palette.accent)
+      root.style.setProperty('--yp-accent-hover', palette.accentHover)
+      root.style.setProperty('--yp-accent-soft', palette.soft)
+      root.style.setProperty('--yp-accent-border', palette.border)
+      root.style.setProperty('--yp-accent-text', palette.text)
+      root.style.setProperty('--yp-tinted-sb-bg', palette.tintedSbBg)
+      root.style.setProperty('--yp-tinted-sb-border', palette.tintedSbBorder)
+      root.style.setProperty('--yp-tinted-sb-hover', palette.tintedSbHover)
+      root.style.setProperty('--yp-dark-sb-bg', palette.darkSidebar)
+      root.style.setProperty('--yp-dark-sb-active', palette.darkActive)
+      root.style.setProperty('--yp-auth-glow-a', palette.authGlowA)
+      root.style.setProperty('--yp-auth-glow-b', palette.authGlowB)
+    } else {
+      for (const v of CUSTOM_CSS_VARS) {
+        root.style.removeProperty(v)
+      }
+    }
   }
-  const preset = getThemePreset(themeState.theme)
-  updateFavicon(preset.accent)
+
+  updateFavicon(palette.accent)
   syncDocumentTitle()
 }
 
@@ -221,11 +388,13 @@ export function commitSavedAppearance(raw: {
   panel_theme?: string
   panel_sidebar_style?: string
   panel_title?: string
+  panel_custom_color?: string
 }) {
   const next: PanelAppearance = {
     theme: normalizeTheme(raw.panel_theme),
     sidebarStyle: normalizeSidebarStyle(raw.panel_sidebar_style),
     title: (raw.panel_title || '').trim(),
+    customColor: normalizeHexColor(raw.panel_custom_color, themeState.saved.customColor),
   }
   themeState.saved = { ...next }
   applyAppearanceToDOM(next)
@@ -249,6 +418,7 @@ export function restoreCachedAppearance() {
         theme: normalizeTheme(parsed.theme),
         sidebarStyle: normalizeSidebarStyle(parsed.sidebarStyle),
         title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+        customColor: normalizeHexColor(parsed.customColor),
       }
       themeState.saved = { ...next }
       applyAppearanceToDOM(next)

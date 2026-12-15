@@ -16,6 +16,8 @@ import {
   History,
 } from 'lucide-vue-next'
 import PageSkeleton from '../../components/PageSkeleton.vue'
+import UiSwitch from '../../components/ui/UiSwitch.vue'
+import UiNumberInput from '../../components/ui/UiNumberInput.vue'
 import { apiFetch } from '../../api'
 
 interface Webhook {
@@ -230,30 +232,45 @@ function fmtTime(ts: number) {
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <label class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs">
-          <span class="font-medium text-slate-700">启用自动巡检</span>
-          <input v-model="monCfg.enabled" type="checkbox" class="h-4 w-4 accent-slate-900" />
-        </label>
-        <label class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs">
-          <span class="font-medium text-slate-700">监控容器异常停止</span>
-          <input v-model="monCfg.watch_containers" type="checkbox" class="h-4 w-4 accent-slate-900" />
-        </label>
-        <div class="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2">
-          <label class="block text-[11px] text-slate-500">磁盘告警阈值 (%)</label>
-          <input v-model.number="monCfg.disk_threshold" type="number" min="50" max="99" class="mt-0.5 w-full bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none" />
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2">
-          <label class="block text-[11px] text-slate-500">内存告警阈值 (%)</label>
-          <input v-model.number="monCfg.mem_threshold" type="number" min="50" max="99" class="mt-0.5 w-full bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none" />
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2">
-          <label class="block text-[11px] text-slate-500">证书到期预警 (天) / 冷却 (分)</label>
-          <div class="mt-0.5 flex items-center gap-2">
-            <input v-model.number="monCfg.cert_warn_days" type="number" min="1" max="90" class="w-1/2 bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none" />
-            <span class="text-slate-300">/</span>
-            <input v-model.number="monCfg.cooldown_minutes" type="number" min="1" max="1440" class="w-1/2 bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none" />
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div
+          class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 transition hover:border-slate-300"
+          @click="monCfg.enabled = !monCfg.enabled"
+        >
+          <div>
+            <div class="text-xs font-semibold text-slate-800">启用自动巡检</div>
+            <div class="mt-0.5 text-[11px] text-slate-500">每 60 秒低开销检测资源占用、容器与证书状态</div>
           </div>
+          <UiSwitch v-model="monCfg.enabled" label="启用自动巡检" />
+        </div>
+        <div
+          class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3 transition hover:border-slate-300"
+          @click="monCfg.watch_containers = !monCfg.watch_containers"
+        >
+          <div>
+            <div class="text-xs font-semibold text-slate-800">监控容器异常停止</div>
+            <div class="mt-0.5 text-[11px] text-slate-500">自动忽略面板手动停机，仅告警非预期宕机</div>
+          </div>
+          <UiSwitch v-model="monCfg.watch_containers" label="监控容器异常停止" />
+        </div>
+      </div>
+
+      <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3">
+          <label class="mb-2 block text-[11px] font-medium text-slate-600">磁盘告警阈值</label>
+          <UiNumberInput v-model="monCfg.disk_threshold" :min="50" :max="99" :step="1" unit="%" size="sm" />
+        </div>
+        <div class="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3">
+          <label class="mb-2 block text-[11px] font-medium text-slate-600">内存告警阈值</label>
+          <UiNumberInput v-model="monCfg.mem_threshold" :min="50" :max="99" :step="1" unit="%" size="sm" />
+        </div>
+        <div class="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3">
+          <label class="mb-2 block text-[11px] font-medium text-slate-600">证书到期预警</label>
+          <UiNumberInput v-model="monCfg.cert_warn_days" :min="1" :max="90" :step="1" unit="天" size="sm" />
+        </div>
+        <div class="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3">
+          <label class="mb-2 block text-[11px] font-medium text-slate-600">告警冷却去重</label>
+          <UiNumberInput v-model="monCfg.cooldown_minutes" :min="1" :max="1440" :step="5" unit="分" size="sm" />
         </div>
       </div>
     </div>

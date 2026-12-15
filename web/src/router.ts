@@ -184,6 +184,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '防火墙与端口', subtitle: '宿主机 UFW / firewalld 规则管理与实时 TCP/UDP 监听端口安全视图' },
   },
   {
+    path: '/security/threats',
+    name: 'security-threats',
+    component: () => import('./views/SecurityThreatsView.vue'),
+    meta: { title: '入侵与攻击分析', subtitle: '基于本地规则引擎解析 SSH / Web / 面板日志，支持正常、幽默、紧张三种态势播报与一键封禁 IP' },
+  },
+  {
     path: '/audit',
     name: 'audit',
     component: () => import('./views/AuditView.vue'),

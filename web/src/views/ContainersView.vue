@@ -18,6 +18,47 @@ const busyKey = ref('')
 const search = ref('')
 const stateFilter = ref<'all' | 'running' | 'stopped'>('all')
 
+interface ContainerStat {
+  id: string
+  name: string
+  cpu_percent: number
+  mem_used_mb: number
+  mem_limit_mb: number
+  mem_percent: number
+  net_rx_mb: number
+  net_tx_mb: number
+  pids: number
+}
+const containerStats = ref<Record<string, ContainerStat>>({})
+const statsLoading = ref(false)
+let statsTimer: any = null
+
+async function loadStats() {
+  if (!containers.value.some((c) => c.state === 'running')) return
+  statsLoading.value = true
+  try {
+    const res = await apiFetch<{ available: boolean; stats: Record<string, ContainerStat> }>('/api/docker/containers/stats')
+    if (res.available && res.stats) {
+      containerStats.value = res.stats
+    }
+  } catch {
+    // ignore transient stats failures
+  } finally {
+    statsLoading.value = false
+  }
+}
+
+function fmtMem(mb: number): string {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)}G`
+  return `${mb.toFixed(mb >= 100 ? 0 : 1)}M`
+}
+
+function statBarColor(pct: number): string {
+  if (pct >= 90) return 'bg-red-500'
+  if (pct >= 75) return 'bg-amber-500'
+  return 'yp-accent-bg'
+}
+
 // Live container logs modal
 const logModal = ref({ open: false, container: '', lines: [] as string[] })
 const logEl = ref<HTMLElement | null>(null)
@@ -34,6 +75,7 @@ async function load() {
     caddyRuntime.value = list.find(r => r.container === 'ypanel-caddy') || null
     dockerInfo.value = rtRes.docker
     containers.value = cRes.containers || []
+    loadStats()
   } catch (e: any) {
     emit('toast', e.message || '加载容器信息失败', 'err')
   } finally {
@@ -42,7 +84,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  statsTimer = setInterval(loadStats, 10000)
+})
 
 function closeLogs() {
   if (logEs) {
@@ -52,7 +97,10 @@ function closeLogs() {
   logModal.value.open = false
 }
 
-onUnmounted(closeLogs)
+onUnmounted(() => {
+  closeLogs()
+  if (statsTimer) clearInterval(statsTimer)
+})
 
 function openLogs(name: string) {
   closeLogs()
@@ -243,6 +291,7 @@ async function removeContainer(ct: ContainerSummary) {
                 <th class="px-5 py-3 font-medium">容器名称</th>
                 <th class="px-5 py-3 font-medium">镜像</th>
                 <th class="px-5 py-3 font-medium">状态</th>
+                <th class="px-5 py-3 font-medium">实时 CPU / 内存</th>
                 <th class="px-5 py-3 font-medium">端口映射</th>
                 <th class="px-5 py-3 font-medium">网络</th>
                 <th class="px-5 py-3 text-right font-medium">操作</th>
@@ -258,6 +307,25 @@ async function removeContainer(ct: ContainerSummary) {
                 </td>
                 <td class="max-w-[200px] truncate px-5 py-3 font-mono text-[11px] text-slate-600" :title="ct.image">{{ ct.image }}</td>
                 <td class="whitespace-nowrap px-5 py-3 text-[11px] text-slate-600">{{ ct.status }}</td>
+                <td class="min-w-[175px] px-5 py-3">
+                  <div v-if="ct.state === 'running' && containerStats[ct.id]" class="space-y-1">
+                    <div class="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+                      <span class="text-slate-600">CPU <strong class="text-slate-900">{{ containerStats[ct.id].cpu_percent.toFixed(1) }}%</strong></span>
+                      <span class="text-slate-500">
+                        <strong class="text-slate-800">{{ fmtMem(containerStats[ct.id].mem_used_mb) }}</strong><template v-if="containerStats[ct.id].mem_limit_mb > 0 && containerStats[ct.id].mem_limit_mb < 1048576"> / {{ fmtMem(containerStats[ct.id].mem_limit_mb) }}</template>
+                      </span>
+                    </div>
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        class="h-full rounded-full transition-all duration-300"
+                        :class="statBarColor(containerStats[ct.id].mem_percent)"
+                        :style="{ width: Math.max(3, Math.min(100, containerStats[ct.id].mem_percent)) + '%' }"
+                      />
+                    </div>
+                  </div>
+                  <span v-else-if="ct.state === 'running'" class="text-[10px] text-slate-400">{{ statsLoading ? '采集中...' : '-' }}</span>
+                  <span v-else class="text-[11px] text-slate-300">-</span>
+                </td>
                 <td class="px-5 py-3 font-mono text-[11px] text-slate-500">
                   {{ ct.ports && ct.ports.length ? ct.ports.join(', ') : '-' }}
                 </td>

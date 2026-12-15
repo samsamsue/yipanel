@@ -19,8 +19,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   Terminal,
+  ArrowDown,
+  ArrowUp,
+  Network,
+  SlidersHorizontal,
 } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import { askConfirm } from '../composables/confirm'
 import { apiFetch, type AuditLog } from '../api'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
@@ -35,6 +41,40 @@ const monitorStatus = ref<any>(null)
 const stacksCount = ref(0)
 const runningStacks = ref(0)
 const audits = ref<AuditLog[]>([])
+
+const swapEditorOpen = ref(false)
+const swapBusy = ref(false)
+
+async function applySwap(sizeMB: number) {
+  const label = sizeMB === 0 ? '关闭并删除 /swapfile' : `设置 ${sizeMB >= 1024 ? sizeMB / 1024 + ' GB' : sizeMB + ' MB'} Swap`
+  if (!(await askConfirm(`确定执行「${label}」吗？过程约需 2~5 秒，不会影响运行中网站。`))) return
+  swapBusy.value = true
+  try {
+    const res = await apiFetch<{ message: string; metrics: any }>('/api/system/swap', {
+      method: 'POST',
+      body: JSON.stringify({ size_mb: sizeMB }),
+    })
+    if (res.metrics) metrics.value = res.metrics
+    swapEditorOpen.value = false
+    emit('toast', res.message || 'Swap 配置已生效')
+  } catch (e: any) {
+    emit('toast', e.message || '配置 Swap 失败', 'err')
+  } finally {
+    swapBusy.value = false
+  }
+}
+
+function fmtSpeed(kbps: number): string {
+  const v = Number(kbps || 0)
+  if (v >= 1024) return `${(v / 1024).toFixed(2)} MB/s`
+  return `${v.toFixed(v >= 100 ? 0 : 1)} KB/s`
+}
+
+function fmtTraffic(mb: number): string {
+  const v = Number(mb || 0)
+  if (v >= 1024) return `${(v / 1024).toFixed(2)} GB`
+  return `${v.toFixed(1)} MB`
+}
 
 const cpuHistory = ref<number[]>([])
 const memHistory = ref<number[]>([])
@@ -268,10 +308,10 @@ function fmtTime(ts: number) {
           <span v-if="metrics?.uptime_seconds" class="hidden font-mono text-[11px] text-slate-400 sm:inline tabular-nums">
             已运行 {{ fmtUptime(metrics.uptime_seconds) }}
           </span>
-          <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500">
-            <input v-model="autoRefresh" type="checkbox" class="rounded border-slate-300 accent-slate-900" />
-            5s 自动刷新
-          </label>
+          <div class="flex cursor-pointer items-center gap-2 text-[11px] text-slate-500" @click="autoRefresh = !autoRefresh">
+            <UiSwitch v-model="autoRefresh" size="sm" label="5s 自动刷新" />
+            <span>5s 自动刷新</span>
+          </div>
           <button
             class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
             title="立即刷新"
@@ -325,15 +365,46 @@ function fmtTime(ts: number) {
           </div>
         </div>
 
-        <!-- Swap -->
+        <!-- Swap with 1-Click Configure -->
         <div class="flex flex-col justify-between rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
-          <div class="flex items-baseline justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-slate-600">Swap 交换分区</span>
-            <span class="font-mono text-sm font-bold text-slate-900 tabular-nums">
-              {{ metrics.swap_total_mb > 0 ? metrics.swap_percent + '%' : '未开启' }}
-            </span>
+            <div class="flex items-center gap-1.5">
+              <span class="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {{ metrics.swap_total_mb > 0 ? metrics.swap_percent + '%' : '未开启' }}
+              </span>
+              <button
+                type="button"
+                class="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 transition hover:border-slate-400 hover:text-slate-900"
+                @click="swapEditorOpen = !swapEditorOpen"
+              >
+                {{ swapEditorOpen ? '收起' : metrics.swap_total_mb > 0 ? '调整' : '开启' }}
+              </button>
+            </div>
           </div>
-          <div class="my-2.5 h-2 overflow-hidden rounded-full bg-slate-200/80">
+          <div v-if="swapEditorOpen" class="my-2 flex flex-wrap items-center gap-1">
+            <button
+              v-for="sz in [1024, 2048, 4096]"
+              :key="sz"
+              type="button"
+              :disabled="swapBusy"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] font-medium text-slate-700 transition hover:border-slate-900 hover:text-slate-900 disabled:opacity-50"
+              @click="applySwap(sz)"
+            >
+              {{ sz / 1024 }}G
+            </button>
+            <button
+              v-if="metrics.swap_total_mb > 0"
+              type="button"
+              :disabled="swapBusy"
+              class="rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+              @click="applySwap(0)"
+            >
+              关闭
+            </button>
+            <span v-if="swapBusy" class="text-[10px] text-slate-400">配置中...</span>
+          </div>
+          <div v-else class="my-2.5 h-2 overflow-hidden rounded-full bg-slate-200/80">
             <div
               class="h-full rounded-full transition-all duration-500"
               :class="barColor(metrics.swap_percent)"
@@ -341,7 +412,7 @@ function fmtTime(ts: number) {
             />
           </div>
           <div class="font-mono text-[10px] text-slate-400 tabular-nums">
-            {{ metrics.swap_total_mb > 0 ? `${metrics.swap_used_mb} / ${metrics.swap_total_mb} MB` : '小内存 VPS 建议开启 1-2GB Swap' }}
+            {{ metrics.swap_total_mb > 0 ? `${metrics.swap_used_mb} / ${metrics.swap_total_mb} MB` : '小内存 VPS 建议一键开启 1-2GB' }}
           </div>
         </div>
 
@@ -360,6 +431,90 @@ function fmtTime(ts: number) {
           </div>
           <div class="font-mono text-[10px] text-slate-400 tabular-nums">
             {{ metrics.disk_used_gb }} / {{ metrics.disk_total_gb }} GB ({{ metrics.disk_path }})
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-time Network Speed + Top 5 Memory Processes -->
+      <div v-if="metrics?.supported" class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <!-- Network Throughput -->
+        <div class="flex flex-col justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-4 lg:col-span-5">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Network class="h-3.5 w-3.5 text-slate-500" /> 实时网络吞吐
+            </span>
+            <span class="font-mono text-[10px] text-slate-400">网卡汇总 · 5s 采样</span>
+          </div>
+
+          <div class="my-3 grid grid-cols-2 gap-3">
+            <div class="rounded-xl border border-slate-200/70 bg-white px-3.5 py-2.5">
+              <div class="flex items-center gap-1 text-[11px] text-slate-500">
+                <ArrowDown class="h-3.5 w-3.5 text-emerald-500" /> 下行入站
+              </div>
+              <div class="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {{ fmtSpeed(metrics.net_rx_kbps) }}
+              </div>
+              <div class="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                累计 {{ fmtTraffic(metrics.net_rx_total_mb) }}
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200/70 bg-white px-3.5 py-2.5">
+              <div class="flex items-center gap-1 text-[11px] text-slate-500">
+                <ArrowUp class="h-3.5 w-3.5 text-sky-500" /> 上行出站
+              </div>
+              <div class="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                {{ fmtSpeed(metrics.net_tx_kbps) }}
+              </div>
+              <div class="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                累计 {{ fmtTraffic(metrics.net_tx_total_mb) }}
+              </div>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-400">
+            自动排除回环与容器虚拟桥接网卡，反映宿主机真实公网流量。
+          </div>
+        </div>
+
+        <!-- Top 5 Memory Processes -->
+        <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-4 lg:col-span-7">
+          <div class="mb-2.5 flex items-center justify-between">
+            <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <SlidersHorizontal class="h-3.5 w-3.5 text-slate-500" /> 内存占用 Top 5 进程
+            </span>
+            <span class="font-mono text-[10px] text-slate-400">按 VmRSS 实时排序</span>
+          </div>
+
+          <div v-if="!metrics.top_processes?.length" class="py-6 text-center text-xs text-slate-400">
+            暂无进程采样数据
+          </div>
+          <div v-else class="space-y-2">
+            <div
+              v-for="(proc, idx) in metrics.top_processes"
+              :key="proc.pid"
+              class="rounded-lg border border-slate-200/60 bg-white px-3 py-1.5"
+              :title="proc.cmd || proc.name"
+            >
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="w-4 font-mono text-[10px] font-semibold text-slate-400">#{{ idx + 1 }}</span>
+                  <span class="truncate font-mono font-semibold text-slate-800">{{ proc.name }}</span>
+                  <span class="hidden truncate font-mono text-[10px] text-slate-400 sm:inline">PID {{ proc.pid }}</span>
+                </div>
+                <div class="shrink-0 font-mono text-[11px] tabular-nums">
+                  <strong class="text-slate-900">{{ proc.mem_mb }} MB</strong>
+                  <span class="ml-1.5 text-[10px] text-slate-400">{{ proc.mem_percent }}%</span>
+                </div>
+              </div>
+              <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="barColor(proc.mem_percent * 2.5)"
+                  :style="{ width: Math.max(3, Math.min(100, proc.mem_percent)) + '%' }"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>

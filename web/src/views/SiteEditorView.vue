@@ -672,42 +672,28 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
             </div>
 
             <div class="flex flex-wrap gap-5 pt-1 text-xs text-slate-700">
-              <label class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.preserve_host" type="checkbox" class="rounded border-slate-300" />
-                透传原始 Host 头
-              </label>
-              <label class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.insecure_upstream" type="checkbox" class="rounded border-slate-300" />
-                跳过上游自签名 HTTPS 校验（如 Portainer :9443）
-              </label>
-              <label class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.sse_flush" type="checkbox" class="rounded border-slate-300" />
-                流式即时刷新（AI / SSE / 日志推送推荐）
-              </label>
+              <div class="flex cursor-pointer items-center gap-2" @click="form.preserve_host = !form.preserve_host">
+                <UiSwitch v-model="form.preserve_host" size="sm" label="透传原始 Host 头" />
+                <span>透传原始 Host 头</span>
+              </div>
+              <div class="flex cursor-pointer items-center gap-2" @click="form.insecure_upstream = !form.insecure_upstream">
+                <UiSwitch v-model="form.insecure_upstream" size="sm" label="跳过上游自签名 HTTPS 校验" />
+                <span>跳过上游自签名 HTTPS 校验（如 Portainer :9443）</span>
+              </div>
+              <div class="flex cursor-pointer items-center gap-2" @click="form.sse_flush = !form.sse_flush">
+                <UiSwitch v-model="form.sse_flush" size="sm" label="流式即时刷新" />
+                <span>流式即时刷新（AI / SSE / 日志推送推荐）</span>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label class="mb-1 block text-xs font-medium text-slate-700">响应头超时（秒，0 为默认不限）</label>
-                <input
-                  v-model.number="form.proxy_timeout_sec"
-                  type="number"
-                  min="0"
-                  max="3600"
-                  placeholder="0（如 300 适配长耗时接口）"
-                  class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs"
-                />
+                <label class="mb-1 block text-xs font-medium text-slate-700">响应头超时（0 为默认不限）</label>
+                <UiNumberInput v-model="form.proxy_timeout_sec" :min="0" :max="3600" :step="30" unit="秒" size="sm" />
               </div>
               <div>
-                <label class="mb-1 block text-xs font-medium text-slate-700">单次请求体 / 上传上限（MB，0 为不限）</label>
-                <input
-                  v-model.number="form.max_body_mb"
-                  type="number"
-                  min="0"
-                  max="10240"
-                  placeholder="0（如 200 限制最大 200MB）"
-                  class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs"
-                />
+                <label class="mb-1 block text-xs font-medium text-slate-700">单次请求体 / 上传上限（0 为不限）</label>
+                <UiNumberInput v-model="form.max_body_mb" :min="0" :max="10240" :step="10" unit="MB" size="sm" />
               </div>
             </div>
 
@@ -726,10 +712,10 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
               <div v-for="(rt, idx) in form.proxy_routes" :key="idx" class="mb-2 flex flex-wrap items-center gap-2">
                 <input v-model="rt.path" placeholder="/api/*" class="w-1/4 min-w-[110px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
                 <input v-model="rt.upstream" placeholder="127.0.0.1:8000 或 backend:8000" class="min-w-[160px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs" />
-                <label class="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600" title="勾选后使用 handle_path 剥离匹配前缀再转发">
-                  <input v-model="rt.strip_prefix" type="checkbox" class="rounded border-slate-300" />
-                  去前缀
-                </label>
+                <div class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600 transition hover:border-slate-300" title="勾选后使用 handle_path 剥离匹配前缀再转发" @click="rt.strip_prefix = !rt.strip_prefix">
+                  <UiCheckbox v-model="rt.strip_prefix" />
+                  <span>去前缀</span>
+                </div>
                 <button type="button" class="rounded p-1.5 text-slate-400 hover:text-red-600" @click="form.proxy_routes.splice(idx, 1)">
                   <Trash2 class="h-4 w-4" />
                 </button>
@@ -778,22 +764,28 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
             <div v-if="effectiveSiteType === 'php'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label class="mb-1 block text-xs font-medium text-slate-700">伪静态规则预设</label>
-                <select v-model="form.rewrite_preset" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <option value="default">默认 / Laravel (自动 index.php)</option>
-                  <option value="thinkphp">ThinkPHP (/index.php?s={path})</option>
-                  <option value="wordpress">WordPress</option>
-                  <option value="custom">自定义 Caddy 重写指令</option>
-                </select>
+                <UiSelect
+                  v-model="form.rewrite_preset"
+                  :options="[
+                    { value: 'default', label: '默认 / Laravel (自动 index.php)' },
+                    { value: 'thinkphp', label: 'ThinkPHP (/index.php?s={path})' },
+                    { value: 'wordpress', label: 'WordPress' },
+                    { value: 'custom', label: '自定义 Caddy 重写指令' },
+                  ]"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-slate-700">静态资源缓存</label>
-                <select v-model="form.cache_max_age" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <option value="">不设置</option>
-                  <option value="12h">12 小时</option>
-                  <option value="7d">7 天</option>
-                  <option value="30d">30 天</option>
-                  <option value="1y">1 年</option>
-                </select>
+                <UiSelect
+                  v-model="form.cache_max_age"
+                  :options="[
+                    { value: '', label: '不设置' },
+                    { value: '12h', label: '12 小时' },
+                    { value: '7d', label: '7 天' },
+                    { value: '30d', label: '30 天' },
+                    { value: '1y', label: '1 年' },
+                  ]"
+                />
               </div>
               <div v-if="form.rewrite_preset === 'custom'" class="sm:col-span-2">
                 <label class="mb-1 block text-xs font-medium text-slate-700">自定义重写指令</label>
@@ -804,42 +796,45 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
             <div v-if="uiMode === 'static'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label class="mb-1 block text-xs font-medium text-slate-700">静态资源缓存</label>
-                <select v-model="form.cache_max_age" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <option value="">不设置</option>
-                  <option value="12h">12 小时</option>
-                  <option value="7d">7 天</option>
-                  <option value="30d">30 天</option>
-                  <option value="1y">1 年</option>
-                </select>
+                <UiSelect
+                  v-model="form.cache_max_age"
+                  :options="[
+                    { value: '', label: '不设置' },
+                    { value: '12h', label: '12 小时' },
+                    { value: '7d', label: '7 天' },
+                    { value: '30d', label: '30 天' },
+                    { value: '1y', label: '1 年' },
+                  ]"
+                />
               </div>
             </div>
 
             <div class="flex flex-wrap gap-5 pt-1 text-xs text-slate-700">
-              <label v-if="uiMode === 'static'" class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.spa_mode" type="checkbox" class="rounded border-slate-300" />
-                SPA 单页模式（Vue/React 防刷新 404）
-              </label>
-              <label v-if="uiMode === 'static'" class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.browse" type="checkbox" class="rounded border-slate-300" />
-                开启目录列表浏览
-              </label>
-              <label class="flex cursor-pointer items-center gap-2">
-                <input v-model="form.block_sensitive" type="checkbox" class="rounded border-slate-300" />
-                屏蔽敏感路径（.env / .git / *.sql / *.bak）
-              </label>
+              <div v-if="uiMode === 'static'" class="flex cursor-pointer items-center gap-2" @click="form.spa_mode = !form.spa_mode">
+                <UiSwitch v-model="form.spa_mode" size="sm" label="SPA 单页模式" />
+                <span>SPA 单页模式（Vue/React 防刷新 404）</span>
+              </div>
+              <div v-if="uiMode === 'static'" class="flex cursor-pointer items-center gap-2" @click="form.browse = !form.browse">
+                <UiSwitch v-model="form.browse" size="sm" label="开启目录列表浏览" />
+                <span>开启目录列表浏览</span>
+              </div>
+              <div class="flex cursor-pointer items-center gap-2" @click="form.block_sensitive = !form.block_sensitive">
+                <UiSwitch v-model="form.block_sensitive" size="sm" label="屏蔽敏感路径" />
+                <span>屏蔽敏感路径（.env / .git / *.sql / *.bak）</span>
+              </div>
             </div>
           </div>
 
           <!-- Common toggles -->
           <div class="flex flex-wrap gap-6 text-xs text-slate-700">
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="form.compression" type="checkbox" class="rounded border-slate-300" />
-              启用 Zstd / Gzip 压缩
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="form.access_log" type="checkbox" class="rounded border-slate-300" />
-              开启站点访问日志（自动 20MB×3 轮转）
-            </label>
+            <div class="flex cursor-pointer items-center gap-2" @click="form.compression = !form.compression">
+              <UiSwitch v-model="form.compression" size="sm" label="启用 Zstd / Gzip 压缩" />
+              <span>启用 Zstd / Gzip 压缩</span>
+            </div>
+            <div class="flex cursor-pointer items-center gap-2" @click="form.access_log = !form.access_log">
+              <UiSwitch v-model="form.access_log" size="sm" label="开启站点访问日志" />
+              <span>开启站点访问日志（自动 20MB×3 轮转）</span>
+            </div>
           </div>
         </template>
 
@@ -870,11 +865,14 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
 
             <div v-if="form.tls_mode === 'dns'" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <label class="mb-1 block text-xs font-medium text-slate-700">DNS 服务商</label>
-              <select v-model="form.dns_provider" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                <option value="cloudflare">Cloudflare（在“安全与设置”中填入 API Token）</option>
-                <option value="alidns">阿里云 DNS</option>
-                <option value="dnspod">腾讯云 DNSPod</option>
-              </select>
+              <UiSelect
+                v-model="form.dns_provider"
+                :options="[
+                  { value: 'cloudflare', label: 'Cloudflare', desc: '在「第三方凭据」中填入 API Token' },
+                  { value: 'alidns', label: '阿里云 DNS' },
+                  { value: 'dnspod', label: '腾讯云 DNSPod' },
+                ]"
+              />
             </div>
 
             <div v-if="form.tls_mode === 'custom'" class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -883,12 +881,13 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
                   <label class="text-xs font-medium text-slate-700">复用已上传的自定义证书（可选）</label>
                   <button type="button" class="text-[11px] text-indigo-600 hover:underline" @click="router.push('/certs/upload')">去上传新证书 →</button>
                 </div>
-                <select v-model="form.custom_cert_name" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <option value="">不复用（在下方直接粘贴本站点专属证书）</option>
-                  <option v-for="cc in customCerts" :key="cc.name" :value="cc.name">
-                    {{ cc.name }} · {{ cc.domain }}（剩余 {{ cc.days_left }} 天）
-                  </option>
-                </select>
+                <UiSelect
+                  v-model="form.custom_cert_name"
+                  :options="[
+                    { value: '', label: '不复用（在下方直接粘贴本站点专属证书）' },
+                    ...customCerts.map((cc) => ({ value: cc.name, label: `${cc.name} · ${cc.domain}`, desc: `剩余 ${cc.days_left} 天` })),
+                  ]"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-slate-700">证书链 PEM (fullchain.pem)</label>
@@ -958,10 +957,10 @@ const title = computed(() => (editingSite.value ? `编辑站点 · ${editingSite
 
       <!-- Footer -->
       <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-3.5">
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="form.enabled" type="checkbox" class="rounded border-slate-300" />
-          保存后立即启用站点
-        </label>
+        <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.enabled = !form.enabled">
+          <UiSwitch v-model="form.enabled" size="sm" label="保存后立即启用站点" />
+          <span>保存后立即启用站点</span>
+        </div>
         <div class="flex items-center gap-2.5">
           <button type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100" @click="router.push('/sites')">
             取消

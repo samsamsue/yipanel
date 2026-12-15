@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { Globe, Zap, Mail, FolderCog, Save, Clock } from 'lucide-vue-next'
 import PageSkeleton from '../../components/PageSkeleton.vue'
+import UiSelect from '../../components/ui/UiSelect.vue'
 import { apiFetch } from '../../api'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
@@ -34,6 +35,18 @@ async function load() {
     ready.value = true
   }
 }
+
+const tzOptions = computed(() => [
+  { value: '', label: `跟随宿主机系统时区（当前：${form.value.server_tz || 'Local'}）` },
+  { value: 'Asia/Shanghai', label: 'Asia/Shanghai', desc: '北京时间 UTC+08:00' },
+  { value: 'Asia/Hong_Kong', label: 'Asia/Hong_Kong', desc: '香港时间 UTC+08:00' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore', desc: '新加坡 UTC+08:00' },
+  { value: 'Asia/Tokyo', label: 'Asia/Tokyo', desc: '东京时间 UTC+09:00' },
+  { value: 'UTC', label: 'UTC', desc: '世界协调时 UTC+00:00' },
+  { value: 'America/Los_Angeles', label: 'America/Los_Angeles', desc: '美西时间' },
+  { value: 'America/New_York', label: 'America/New_York', desc: '美东时间' },
+  { value: 'Europe/London', label: 'Europe/London', desc: '伦敦时间' },
+])
 
 onMounted(load)
 
@@ -108,20 +121,9 @@ async function save() {
         <label class="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-700">
           <Clock class="h-3.5 w-3.5 text-slate-400" /> 计划任务调度时区
         </label>
-        <select
-          v-model="form.cron_timezone"
-          class="w-full max-w-md rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-slate-900 focus:outline-none"
-        >
-          <option value="">跟随宿主机系统时区（当前：{{ form.server_tz || 'Local' }}）</option>
-          <option value="Asia/Shanghai">Asia/Shanghai（北京时间 UTC+08:00）</option>
-          <option value="Asia/Hong_Kong">Asia/Hong_Kong（香港时间 UTC+08:00）</option>
-          <option value="Asia/Singapore">Asia/Singapore（新加坡 UTC+08:00）</option>
-          <option value="Asia/Tokyo">Asia/Tokyo（东京时间 UTC+09:00）</option>
-          <option value="UTC">UTC（世界协调时 UTC+00:00）</option>
-          <option value="America/Los_Angeles">America/Los_Angeles（美西时间）</option>
-          <option value="America/New_York">America/New_York（美东时间）</option>
-          <option value="Europe/London">Europe/London（伦敦时间）</option>
-        </select>
+        <div class="w-full max-w-md">
+          <UiSelect v-model="form.cron_timezone" :options="tzOptions" />
+        </div>
         <p class="mt-1.5 text-[11px] text-slate-400">
           海外 VPS 默认常为 UTC 时区；在此指定 <code class="font-mono">Asia/Shanghai</code> 后，所有定时备份与 Cron 均严格按北京时间触发。
         </p>

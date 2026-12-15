@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -167,6 +168,7 @@ func (s *Server) registerRoutes() {
 	s.mux.Handle("POST /api/auth/password", s.requireAuth(http.HandlerFunc(s.handleChangePassword)))
 	s.mux.Handle("GET /api/overview", s.requireAuth(http.HandlerFunc(s.handleOverview)))
 	s.mux.Handle("GET /api/system/metrics", s.requireAuth(http.HandlerFunc(s.handleSystemMetrics)))
+	s.mux.Handle("POST /api/system/swap", s.requireAuth(http.HandlerFunc(s.handleConfigureSwap)))
 	s.mux.Handle("GET /api/sites", s.requireAuth(http.HandlerFunc(s.handleListSites)))
 	s.mux.Handle("POST /api/sites", s.requireAuth(http.HandlerFunc(s.handleCreateSite)))
 	s.mux.Handle("POST /api/sites/preview", s.requireAuth(http.HandlerFunc(s.handlePreviewSite)))
@@ -179,6 +181,7 @@ func (s *Server) registerRoutes() {
 
 	s.mux.Handle("GET /api/certs", s.requireAuth(http.HandlerFunc(s.handleListCerts)))
 	s.mux.Handle("GET /api/docker/containers", s.requireAuth(http.HandlerFunc(s.handleListContainers)))
+	s.mux.Handle("GET /api/docker/containers/stats", s.requireAuth(http.HandlerFunc(s.handleContainerStats)))
 	s.mux.Handle("POST /api/docker/containers/{id}/{action}", s.requireAuth(http.HandlerFunc(s.handleContainerAction)))
 	s.mux.Handle("DELETE /api/docker/containers/{id}", s.requireAuth(http.HandlerFunc(s.handleRemoveContainer)))
 	s.mux.Handle("GET /api/docker/containers/{id}/logs/stream", s.requireAuth(http.HandlerFunc(s.handleContainerLogsStream)))
@@ -322,6 +325,8 @@ func (s *Server) registerRoutes() {
 
 	// Host Firewall & Listening Ports
 	s.mux.Handle("GET /api/firewall", s.requireAuth(http.HandlerFunc(s.handleInspectFirewall)))
+	s.mux.Handle("POST /api/firewall/block-ip", s.requireAuth(http.HandlerFunc(s.handleFirewallBlockIP)))
+	s.mux.Handle("GET /api/security/threats", s.requireAuth(http.HandlerFunc(s.handleSecurityThreats)))
 	s.mux.Handle("POST /api/firewall/rules", s.requireAuth(http.HandlerFunc(s.handleAddFirewallRule)))
 	s.mux.Handle("DELETE /api/firewall/rules/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteFirewallRule)))
 	s.mux.Handle("POST /api/firewall/toggle", s.requireAuth(http.HandlerFunc(s.handleToggleFirewall)))
@@ -368,7 +373,10 @@ var validPanelThemes = map[string]bool{
 	"amber":   true,
 	"rose":    true,
 	"teal":    true,
+	"custom":  true,
 }
+
+var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 var validSidebarStyles = map[string]bool{
 	"light":  true,
@@ -376,7 +384,7 @@ var validSidebarStyles = map[string]bool{
 	"dark":   true,
 }
 
-func (s *Server) panelAppearance() (theme, sidebarStyle, title string) {
+func (s *Server) panelAppearance() (theme, sidebarStyle, title, customColor string) {
 	theme, _ = s.store.GetSetting("panel_theme")
 	if !validPanelThemes[theme] {
 		theme = "slate"
@@ -387,7 +395,12 @@ func (s *Server) panelAppearance() (theme, sidebarStyle, title string) {
 	}
 	title, _ = s.store.GetSetting("panel_title")
 	title = strings.TrimSpace(title)
-	return theme, sidebarStyle, title
+	customColor, _ = s.store.GetSetting("panel_custom_color")
+	customColor = strings.ToLower(strings.TrimSpace(customColor))
+	if !hexColorRe.MatchString(customColor) {
+		customColor = "#4f46e5"
+	}
+	return theme, sidebarStyle, title, customColor
 }
 
 // --- Auth Handlers ---
@@ -395,7 +408,7 @@ func (s *Server) panelAppearance() (theme, sidebarStyle, title string) {
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	cnt, _ := s.store.UserCount()
 	u, err := s.auth.AuthenticateRequest(r)
-	theme, sidebarStyle, title := s.panelAppearance()
+	theme, sidebarStyle, title, customColor := s.panelAppearance()
 	resp := map[string]any{
 		"initialized":         cnt > 0,
 		"authenticated":       err == nil && u != nil,
@@ -405,6 +418,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		"panel_theme":         theme,
 		"panel_sidebar_style": sidebarStyle,
 		"panel_title":         title,
+		"panel_custom_color":  customColor,
 	}
 	if u != nil {
 		resp["user"] = u
@@ -534,6 +548,27 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- Overview ---
+
+func (s *Server) handleConfigureSwap(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SizeMB int `json:"size_mb"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	if err := sysinfo.ConfigureSwap(body.SizeMB); err != nil {
+		s.store.AddAudit("system.swap", strconv.Itoa(body.SizeMB)+"MB", "fail", err.Error(), auth.ClientIP(r))
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	msg := fmt.Sprintf("已配置 %d MB Swap (/swapfile)", body.SizeMB)
+	if body.SizeMB == 0 {
+		msg = "已关闭并移除 /swapfile"
+	}
+	s.store.AddAudit("system.swap", strconv.Itoa(body.SizeMB)+"MB", "ok", msg, auth.ClientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg, "metrics": sysinfo.Collect(s.cfg.DataDir)})
+}
 
 func (s *Server) handleSystemMetrics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sysinfo.Collect(s.cfg.DataDir))
@@ -1044,6 +1079,15 @@ func (s *Server) handleListCerts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"certs": s.caddy.ListCerts()})
 }
 
+func (s *Server) handleContainerStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := s.docker.GetAllContainerStats(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"available": false, "stats": map[string]any{}, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"available": true, "stats": stats})
+}
+
 func (s *Server) handleListContainers(w http.ResponseWriter, r *http.Request) {
 	list, err := s.docker.ListContainers(r.Context())
 	if err != nil {
@@ -1207,7 +1251,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	all, _ := s.store.GetAllSettings()
 	hasCF := all["cf_api_token"] != ""
 	hasGH := all["github_token"] != ""
-	theme, sidebarStyle, title := s.panelAppearance()
+	theme, sidebarStyle, title, customColor := s.panelAppearance()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"acme_email":          all["acme_email"],
 		"safe_entrance":       s.activeEntrance(),
@@ -1215,6 +1259,7 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 		"panel_theme":         theme,
 		"panel_sidebar_style": sidebarStyle,
 		"panel_title":         title,
+		"panel_custom_color":  customColor,
 		"listen_addr":      s.cfg.ListenAddr,
 		"totp_enabled":     s.is2FAEnabled(),
 		"cf_api_token":             maskSecret(all["cf_api_token"]),
@@ -1247,6 +1292,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		PanelTheme        *string `json:"panel_theme"`
 		PanelSidebarStyle *string `json:"panel_sidebar_style"`
 		PanelTitle        *string `json:"panel_title"`
+		PanelCustomColor  *string `json:"panel_custom_color"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
@@ -1322,6 +1368,16 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.store.SetSetting("panel_title", ptitle)
 	}
+	if body.PanelCustomColor != nil {
+		pc := strings.ToLower(strings.TrimSpace(*body.PanelCustomColor))
+		if pc != "" {
+			if !hexColorRe.MatchString(pc) {
+				writeErr(w, http.StatusBadRequest, "自定义主题色格式无效，请使用 #RRGGBB 格式")
+				return
+			}
+			_ = s.store.SetSetting("panel_custom_color", pc)
+		}
+	}
 	var panelSync *caddy.SyncResult
 	if body.PanelDomain != nil {
 		pd := strings.TrimSpace(*body.PanelDomain)
@@ -1357,7 +1413,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.SetSetting("panel_domain", pd)
 	}
 	pdNow, _ := s.store.GetSetting("panel_domain")
-	themeNow, sidebarNow, titleNow := s.panelAppearance()
+	themeNow, sidebarNow, titleNow, customColorNow := s.panelAppearance()
 	s.store.AddAudit("settings.update", "global", "ok", "更新全局配置", auth.ClientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                  true,
@@ -1366,6 +1422,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"panel_theme":         themeNow,
 		"panel_sidebar_style": sidebarNow,
 		"panel_title":         titleNow,
+		"panel_custom_color":  customColorNow,
 		"sync":                panelSync,
 	})
 }

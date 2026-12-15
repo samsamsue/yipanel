@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Database, Plus, Dices, Copy, CheckCircle2, Layers, ArrowRight } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import { apiFetch } from '../api'
+import UiSelect from '../components/ui/UiSelect.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
 
 interface DBInst {
   id: string
@@ -336,22 +338,23 @@ async function copyText(val: string, label: string) {
           </div>
           <div v-if="selectedInst?.type === 'mysql'">
             <label class="mb-1 block text-xs font-medium text-slate-700">字符集</label>
-            <select
+            <UiSelect
               v-model="form.charset"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
-            >
-              <option value="utf8mb4">utf8mb4（支持完整 Emoji 与中文，推荐）</option>
-              <option value="utf8">utf8</option>
-              <option value="latin1">latin1</option>
-            </select>
+              mono
+              :options="[
+                { value: 'utf8mb4', label: 'utf8mb4', desc: '支持完整 Emoji 与中文，推荐' },
+                { value: 'utf8', label: 'utf8' },
+                { value: 'latin1', label: 'latin1' },
+              ]"
+            />
           </div>
         </div>
 
         <div class="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-          <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
-            <input v-model="form.create_user" type="checkbox" class="rounded border-slate-300" />
-            3. 自动创建独立专属账号并仅授予该库权限（推荐，避免多项目共用高权限账号）
-          </label>
+          <div class="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-800" @click="form.create_user = !form.create_user">
+            <UiSwitch v-model="form.create_user" size="sm" label="自动创建独立专属账号" />
+            <span>3. 自动创建独立专属账号并仅授予该库权限（推荐，避免多项目共用高权限账号）</span>
+          </div>
 
           <div v-if="form.create_user" class="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
             <div>

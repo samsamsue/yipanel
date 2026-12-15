@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { askConfirm } from '../composables/confirm'
+import { askPrompt } from '../composables/prompt'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -17,6 +18,8 @@ import {
 } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import { apiFetch } from '../api'
+import UiSelect from '../components/ui/UiSelect.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
 
 interface SchemaInfo {
   name: string
@@ -139,11 +142,15 @@ async function backupSchema(dbName: string) {
 }
 
 async function dropSchema(s: SchemaInfo) {
-  const typed = prompt(`高危操作：将永久删除数据库「${s.name}」及其所有表数据！\n请输入数据库名 "${s.name}" 确认删除：`)
-  if (typed !== s.name) {
-    if (typed !== null) emit('toast', '输入不匹配，已取消删除', 'err')
-    return
-  }
+  const typed = await askPrompt({
+    title: '永久删除数据库',
+    message: `此操作将不可撤销地删除数据库「${s.name}」及其全部表数据，请谨慎确认。`,
+    matchExact: s.name,
+    confirmText: '确认永久删除',
+    danger: true,
+    mono: true,
+  })
+  if (typed !== s.name) return
   try {
     await apiFetch(
       `/api/databases/${encodeURIComponent(stack.value)}/${encodeURIComponent(dbType.value)}/schemas/${encodeURIComponent(s.name)}`,
@@ -258,11 +265,16 @@ async function copyText(val: string, label: string) {
         </div>
         <div v-if="dbType === 'mysql'">
           <label class="mb-1 block text-[11px] font-medium text-slate-600">字符集</label>
-          <select v-model="createForm.charset" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs">
-            <option value="utf8mb4">utf8mb4（推荐）</option>
-            <option value="utf8">utf8</option>
-            <option value="latin1">latin1</option>
-          </select>
+          <UiSelect
+            v-model="createForm.charset"
+            size="sm"
+            mono
+            :options="[
+              { value: 'utf8mb4', label: 'utf8mb4（推荐）' },
+              { value: 'utf8', label: 'utf8' },
+              { value: 'latin1', label: 'latin1' },
+            ]"
+          />
         </div>
         <div v-if="createForm.create_user">
           <label class="mb-1 block text-[11px] font-medium text-slate-600">独立用户名（留空同名）</label>
@@ -292,10 +304,10 @@ async function copyText(val: string, label: string) {
       </div>
 
       <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3">
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="createForm.create_user" type="checkbox" class="rounded border-slate-300" />
-          同时创建专属账号并授予该库全部权限（推荐，实现多站权限隔离）
-        </label>
+        <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="createForm.create_user = !createForm.create_user">
+          <UiSwitch v-model="createForm.create_user" size="sm" label="同时创建专属账号" />
+          <span>同时创建专属账号并授予该库全部权限（推荐，实现多站权限隔离）</span>
+        </div>
         <button
           :disabled="busyKey === 'create'"
           class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"

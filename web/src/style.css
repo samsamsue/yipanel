@@ -181,10 +181,6 @@
 }
 
 /* ================= Semantic Theme Helpers ================= */
-.yp-topbar-strip {
-  background-color: var(--yp-accent);
-}
-
 .yp-accent-bg {
   background-color: var(--yp-accent);
   color: #ffffff;
@@ -352,4 +348,40 @@
   .yp-page-enter-active, .yp-page-leave-active, .yp-toast-enter-active, .yp-toast-leave-active {
     transition: none;
   }
+}
+
+/* Hide ugly native OS number spin arrows globally */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Custom UI primitives helpers */
+.yp-focus-ring {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yp-accent) 14%, transparent);
+}
+
+.yp-num-input:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yp-accent) 14%, transparent);
+}
+
+.yp-select-option-selected {
+  background-color: var(--yp-accent-soft);
+  color: var(--yp-accent-text);
+}
+
+.yp-popover-enter-active {
+  transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1), transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.yp-popover-leave-active {
+  transition: opacity 0.1s ease-in, transform 0.1s ease-in;
+}
+.yp-popover-enter-from,
+.yp-popover-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
 }

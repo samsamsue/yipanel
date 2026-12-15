@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import UiCheckbox from '../components/ui/UiCheckbox.vue'
 import { apiFetch, apiUrl } from '../api'
 
 interface SnapshotRecord {
@@ -696,14 +697,14 @@ function fmtTime(ts: number) {
             </div>
 
             <div class="flex flex-wrap items-center gap-4 pt-1">
-              <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-amber-900">
-                <input v-model="restoreState.cleanExtra" type="checkbox" class="rounded border-amber-400" />
-                严格还原该时间点状态（自动清理此节点之后新增的多余文件；排除规则内的文件不受影响）
-              </label>
-              <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-amber-900">
-                <input v-model="restoreState.applyDeletes" type="checkbox" class="rounded border-amber-400" />
-                同步应用增量删除清单
-              </label>
+              <div class="flex cursor-pointer items-center gap-2 text-[11px] text-amber-900" @click="restoreState.cleanExtra = !restoreState.cleanExtra">
+                <UiCheckbox v-model="restoreState.cleanExtra" tone="amber" />
+                <span>严格还原该时间点状态（自动清理此节点之后新增的多余文件；排除规则内的文件不受影响）</span>
+              </div>
+              <div class="flex cursor-pointer items-center gap-2 text-[11px] text-amber-900" @click="restoreState.applyDeletes = !restoreState.applyDeletes">
+                <UiCheckbox v-model="restoreState.applyDeletes" tone="amber" />
+                <span>同步应用增量删除清单</span>
+              </div>
               <button
                 :disabled="busyKey === `restore:${chain.id}`"
                 class="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-4 py-1.5 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50"

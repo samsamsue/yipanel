@@ -4,6 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Clock, Save, Cloud, Bell, FolderArchive, Sparkles, Search, X, Ban } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import { apiFetch } from '../api'
+import UiSelect from '../components/ui/UiSelect.vue'
+import UiSwitch from '../components/ui/UiSwitch.vue'
+import UiNumberInput from '../components/ui/UiNumberInput.vue'
 
 interface StorageTarget {
   id: number
@@ -290,16 +293,16 @@ async function save() {
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium text-slate-700">任务类型</label>
-            <select
+            <UiSelect
               v-model="form.job_type"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-slate-900 focus:outline-none"
-            >
-              <option value="db_backup">数据库定时备份（自动压缩 + 远程同步 + 滚动清理）</option>
-              <option value="dir_backup">指定目录备份（支持任意路径、全量 / 增量与排除规则）</option>
-              <option value="url">定时 HTTP GET 请求（健康检查 / Webhook 触发）</option>
-              <option value="shell">定时 Shell 命令 / 脚本</option>
-              <option value="docker_prune">定期清理无用 Docker 镜像与构建缓存</option>
-            </select>
+              :options="[
+                { value: 'db_backup', label: '数据库定时备份', desc: '自动压缩 + 远程同步 + 滚动清理' },
+                { value: 'dir_backup', label: '指定目录备份', desc: '支持任意路径、全量 / 增量与排除规则' },
+                { value: 'url', label: '定时 HTTP GET 请求', desc: '健康检查 / Webhook 触发' },
+                { value: 'shell', label: '定时 Shell 命令 / 脚本' },
+                { value: 'docker_prune', label: '定期清理无用 Docker 镜像与构建缓存' },
+              ]"
+            />
           </div>
         </div>
 
@@ -329,13 +332,12 @@ async function save() {
           <div v-if="form.job_type === 'db_backup'" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">选择要备份的数据库</label>
-              <select
+              <UiSelect
                 v-if="dbOptions.length > 0"
                 v-model="form.target"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
-              >
-                <option v-for="d in dbOptions" :key="d.id" :value="d.id">{{ d.stack }} ({{ d.type }})</option>
-              </select>
+                mono
+                :options="dbOptions.map((d) => ({ value: d.id, label: `${d.stack} (${d.type})` }))"
+              />
               <input
                 v-else
                 v-model="form.target"
@@ -346,13 +348,7 @@ async function save() {
 
             <div>
               <label class="mb-1 block text-xs font-medium text-slate-700">保留最近份数（本地与远端同步滚动清理）</label>
-              <input
-                v-model.number="form.keep_count"
-                type="number"
-                min="1"
-                max="100"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
-              />
+              <UiNumberInput v-model="form.keep_count" :min="1" :max="100" unit="份" />
             </div>
           </div>
 
@@ -395,13 +391,7 @@ async function save() {
                 <label class="mb-1 block text-xs font-medium text-slate-700">
                   {{ form.backup_mode === 'incremental' ? '周期保留份数（满周期自动新建基线）' : '保留最近份数' }}
                 </label>
-                <input
-                  v-model.number="form.keep_count"
-                  type="number"
-                  min="2"
-                  max="100"
-                  class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
-                />
+                <UiNumberInput v-model="form.keep_count" :min="2" :max="100" unit="份" />
               </div>
             </div>
 
@@ -589,23 +579,26 @@ async function save() {
               </button>
             </div>
             <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <select
-                v-model.number="form.storage_id"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-              >
-                <option :value="0">仅保存在服务器本地目录</option>
-                <option v-for="st in storages" :key="st.id" :value="st.id">
-                  同步至远程：{{ st.name }} ({{ st.provider.toUpperCase() }}){{ st.is_default ? ' · 默认' : '' }}
-                </option>
-              </select>
+              <UiSelect
+                :model-value="form.storage_id"
+                :options="[
+                  { value: 0, label: '仅保存在服务器本地目录' },
+                  ...storages.map((st) => ({
+                    value: st.id,
+                    label: `同步至远程：${st.name} (${st.provider.toUpperCase()})${st.is_default ? ' · 默认' : ''}`,
+                  })),
+                ]"
+                @update:model-value="(v) => (form.storage_id = Number(v))"
+              />
 
-              <label
+              <div
                 v-if="form.storage_id > 0"
-                class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+                class="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700 transition hover:border-slate-300"
+                @click="form.keep_local = !form.keep_local"
               >
-                <input v-model="form.keep_local" type="checkbox" class="rounded border-slate-300" />
-                同时保留本地副本（取消则上传后自动删本地以省空间）
-              </label>
+                <span>同时保留本地副本</span>
+                <UiSwitch v-model="form.keep_local" size="sm" label="同时保留本地副本" />
+              </div>
             </div>
           </div>
         </div>
@@ -649,10 +642,10 @@ async function save() {
       </div>
 
       <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-3.5">
-        <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-          <input v-model="form.enabled" type="checkbox" class="rounded border-slate-300" />
-          保存后立即启用调度
-        </label>
+        <div class="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700" @click="form.enabled = !form.enabled">
+          <UiSwitch v-model="form.enabled" size="sm" label="保存后立即启用调度" />
+          <span>保存后立即启用调度</span>
+        </div>
         <div class="flex items-center gap-2">
           <button
             type="button"
