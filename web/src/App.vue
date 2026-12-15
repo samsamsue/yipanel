@@ -29,8 +29,10 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  Palette,
 } from 'lucide-vue-next'
 import { apiFetch } from './api'
+import { themeState, commitSavedAppearance } from './composables/theme'
 import PageSkeleton from './components/PageSkeleton.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import CommandPalette from './components/CommandPalette.vue'
@@ -166,6 +168,7 @@ async function checkAuth() {
     user.value = res.user || null
     devMode.value = Boolean(res.dev_mode)
     if (res.version) appVersion.value = res.version
+    commitSavedAppearance(res)
     if (authenticated.value) {
       pollAlertCount()
     }
@@ -266,10 +269,12 @@ async function logout() {
 
   <!-- Auth Screen (Setup / Login) -->
   <div v-else-if="!authenticated" class="yp-auth-bg flex min-h-screen items-center justify-center p-4">
-    <div class="w-full max-w-sm rounded-3xl border border-slate-200/90 bg-white/95 p-8 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
+    <div class="w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200/90 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
+      <div class="yp-topbar-strip h-1 w-full" />
+      <div class="p-8">
       <div class="mb-6 flex items-center justify-between">
         <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
+          <div class="yp-accent-bg flex h-10 w-10 items-center justify-center rounded-2xl shadow-sm">
             <Layers class="h-5 w-5" />
           </div>
           <div>
@@ -278,6 +283,14 @@ async function logout() {
           </div>
         </div>
         <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">v{{ appVersion }}</span>
+      </div>
+
+      <div
+        v-if="themeState.title"
+        class="yp-server-badge mb-4 inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+      >
+        <span class="yp-server-dot h-2 w-2 shrink-0 rounded-full" />
+        <span class="truncate">{{ themeState.title }}</span>
       </div>
 
       <h2 class="text-sm font-semibold text-slate-900">
@@ -360,30 +373,41 @@ async function logout() {
       <div class="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
         <ShieldCheck class="h-3.5 w-3.5" /> Argon2id · TOTP 2FA · 文件即配置
       </div>
+      </div>
     </div>
   </div>
 
   <!-- Main Workspace -->
-  <div v-else class="flex min-h-screen bg-slate-50">
+  <div v-else class="flex min-h-screen flex-col bg-slate-50">
+    <!-- Global 3px Theme Identity Strip -->
+    <div class="yp-topbar-strip sticky top-0 z-30 h-[3px] w-full shrink-0" />
+
+    <div class="flex min-h-0 flex-1">
     <!-- Desktop Collapsible Sidebar -->
     <aside
-      class="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200/80 bg-white transition-all duration-200 md:flex"
+      class="yp-sidebar sticky top-[3px] hidden h-[calc(100vh-3px)] shrink-0 flex-col border-r transition-all duration-200 md:flex"
       :class="sidebarCollapsed ? 'w-[68px]' : 'w-56'"
     >
-      <div class="flex items-center justify-between border-b border-slate-100 px-3.5 py-4">
-        <RouterLink to="/overview" class="flex min-w-0 items-center gap-2.5">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
+      <div class="yp-sb-divider flex items-center justify-between border-b px-3.5 py-4">
+        <RouterLink
+          to="/overview"
+          class="flex min-w-0 items-center gap-2.5"
+          :title="sidebarCollapsed && themeState.title ? `YiPanel · ${themeState.title}` : undefined"
+        >
+          <div class="yp-sb-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-xs">
             <Layers class="h-4 w-4" />
           </div>
           <div v-if="!sidebarCollapsed" class="min-w-0">
-            <div class="truncate text-sm font-bold tracking-tight text-slate-900">YiPanel</div>
-            <div class="font-mono text-[10px] text-slate-400">v{{ appVersion }}</div>
+            <div class="yp-sb-brand truncate text-sm font-bold tracking-tight">YiPanel</div>
+            <div class="yp-sb-muted truncate font-mono text-[10px]">
+              {{ themeState.title || `v${appVersion}` }}
+            </div>
           </div>
         </RouterLink>
         <button
           v-if="!sidebarCollapsed"
           type="button"
-          class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          class="yp-sb-item rounded-lg p-1 transition"
           title="折叠侧边栏"
           @click="toggleSidebar"
         >
@@ -395,11 +419,11 @@ async function logout() {
         <div v-for="group in navGroups" :key="group.label">
           <div
             v-if="!sidebarCollapsed"
-            class="mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase"
+            class="yp-sb-muted mb-1.5 px-2.5 text-[10px] font-semibold tracking-wider uppercase"
           >
             {{ group.label }}
           </div>
-          <div v-else class="mx-auto my-2 h-px w-6 bg-slate-100" />
+          <div v-else class="yp-sb-line mx-auto my-2 h-px w-6" />
           <div class="space-y-0.5">
             <RouterLink
               v-for="item in group.items"
@@ -410,8 +434,8 @@ async function logout() {
               :class="[
                 sidebarCollapsed ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-2.5 py-2',
                 (route.path === item.to || route.path.startsWith(item.to + '/'))
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                  ? 'yp-sb-item-active shadow-xs'
+                  : 'yp-sb-item',
               ]"
             >
               <component :is="item.icon" class="h-4 w-4 shrink-0" />
@@ -421,22 +445,23 @@ async function logout() {
         </div>
       </nav>
 
-      <div class="border-t border-slate-100 p-2.5">
+      <div class="yp-sb-divider border-t p-2.5">
         <button
           v-if="sidebarCollapsed"
           type="button"
-          class="mb-1.5 flex w-full items-center justify-center rounded-xl py-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          class="yp-sb-item mb-1.5 flex w-full items-center justify-center rounded-xl py-2 transition"
           title="展开侧边栏"
           @click="toggleSidebar"
         >
           <PanelLeftOpen class="h-4 w-4" />
         </button>
-        <div v-if="!sidebarCollapsed" class="mb-2 flex items-center justify-between px-2 text-xs text-slate-500">
-          <span class="truncate font-medium text-slate-700">{{ user?.username }}</span>
+        <div v-if="!sidebarCollapsed" class="yp-sb-muted mb-2 flex items-center justify-between px-2 text-xs">
+          <span class="yp-sb-brand truncate font-medium">{{ user?.username }}</span>
           <span v-if="devMode" class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">DEV</span>
+          <span v-else class="font-mono text-[10px] opacity-75">v{{ appVersion }}</span>
         </div>
         <button
-          class="flex w-full items-center rounded-xl text-xs text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+          class="yp-sb-item flex w-full items-center rounded-xl text-xs transition"
           :class="sidebarCollapsed ? 'justify-center py-2' : 'gap-2 px-2.5 py-2'"
           :title="sidebarCollapsed ? '退出登录' : undefined"
           @click="logout"
@@ -451,28 +476,31 @@ async function logout() {
     <Transition name="yp-fade">
       <div v-if="mobileMenuOpen" class="fixed inset-0 z-40 flex md:hidden">
         <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]" @click="mobileMenuOpen = false" />
-        <aside class="relative z-10 flex w-64 flex-col bg-white shadow-2xl">
-          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <div class="flex items-center gap-2.5">
-              <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
+        <aside class="yp-sidebar relative z-10 flex w-64 flex-col border-r shadow-2xl">
+          <div class="yp-sb-divider flex items-center justify-between border-b px-5 py-4">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <div class="yp-sb-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
                 <Layers class="h-4 w-4" />
               </div>
-              <span class="text-sm font-bold text-slate-900">YiPanel</span>
+              <div class="min-w-0">
+                <div class="yp-sb-brand truncate text-sm font-bold">YiPanel</div>
+                <div v-if="themeState.title" class="yp-sb-muted truncate text-[10px]">{{ themeState.title }}</div>
+              </div>
             </div>
-            <button class="rounded-lg p-1 text-slate-400 hover:text-slate-700" @click="mobileMenuOpen = false">
+            <button class="yp-sb-item rounded-lg p-1" @click="mobileMenuOpen = false">
               <X class="h-4 w-4" />
             </button>
           </div>
           <nav class="flex-1 space-y-4 overflow-y-auto p-3">
             <div v-for="group in navGroups" :key="group.label">
-              <div class="mb-1 px-3 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">{{ group.label }}</div>
+              <div class="yp-sb-muted mb-1 px-3 text-[10px] font-semibold tracking-wider uppercase">{{ group.label }}</div>
               <div class="space-y-0.5">
                 <RouterLink
                   v-for="item in group.items"
                   :key="item.to"
                   :to="item.to"
-                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium"
-                  :class="(route.path === item.to || route.path.startsWith(item.to + '/')) ? 'bg-slate-900 text-white' : 'text-slate-600'"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition"
+                  :class="(route.path === item.to || route.path.startsWith(item.to + '/')) ? 'yp-sb-item-active' : 'yp-sb-item'"
                   @click="mobileMenuOpen = false"
                 >
                   <component :is="item.icon" class="h-4 w-4" />
@@ -481,8 +509,8 @@ async function logout() {
               </div>
             </div>
           </nav>
-          <div class="border-t border-slate-100 p-3">
-            <button class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs text-slate-500 hover:bg-slate-100" @click="logout">
+          <div class="yp-sb-divider border-t p-3">
+            <button class="yp-sb-item flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs" @click="logout">
               <LogOut class="h-3.5 w-3.5" /> 退出登录
             </button>
           </div>
@@ -492,7 +520,7 @@ async function logout() {
 
     <!-- Main Content -->
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-6 py-3.5 backdrop-blur-md">
+      <header class="sticky top-[3px] z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-6 py-3.5 backdrop-blur-md">
         <div class="flex min-w-0 items-center gap-3">
           <button
             class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 md:hidden"
@@ -515,6 +543,17 @@ async function logout() {
         </div>
 
         <div class="flex shrink-0 items-center gap-2">
+          <!-- Server Identity Badge (click to customize theme/name) -->
+          <RouterLink
+            v-if="themeState.title"
+            to="/settings/appearance"
+            class="yp-server-badge hidden max-w-[180px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-90 sm:inline-flex"
+            title="点击修改服务器主题配色与识别标识"
+          >
+            <span class="yp-server-dot h-2 w-2 shrink-0 rounded-full" />
+            <span class="truncate">{{ themeState.title }}</span>
+          </RouterLink>
+
           <!-- Command Palette Trigger -->
           <button
             type="button"
@@ -526,6 +565,15 @@ async function logout() {
             <span class="hidden sm:inline">快速跳转...</span>
             <kbd class="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 md:inline">Ctrl K</kbd>
           </button>
+
+          <!-- Theme Quick Switch -->
+          <RouterLink
+            to="/settings/appearance"
+            class="rounded-xl border border-slate-200/90 bg-white p-2 text-slate-500 transition hover:border-slate-300 hover:text-slate-900"
+            title="外观与主题设置"
+          >
+            <Palette class="h-4 w-4" />
+          </RouterLink>
 
           <!-- Watchdog Alert Bell -->
           <button
@@ -552,6 +600,7 @@ async function logout() {
           </Transition>
         </RouterView>
       </main>
+    </div>
     </div>
   </div>
 

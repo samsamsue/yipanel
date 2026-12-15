@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useRoute, RouterLink, RouterView } from 'vue-router'
-import { Sliders, Key, Bell, Shield, AlertTriangle } from 'lucide-vue-next'
+import { Sliders, Palette, Key, Bell, Shield, AlertTriangle } from 'lucide-vue-next'
 
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
 const route = useRoute()
 
 const tabs = [
   { to: '/settings/general', label: '常规与镜像源', desc: '加速源、ACME 邮箱与运行目录', icon: Sliders },
+  { to: '/settings/appearance', label: '外观与主题', desc: '服务器配色、侧栏风格与识别名', icon: Palette },
   { to: '/settings/credentials', label: '第三方凭据', desc: 'DNS-01 凭据与 GitHub 私有授权', icon: Key },
   { to: '/settings/notifications', label: '告警与监控', desc: '资源巡检阈值与 7 通道 Webhook', icon: Bell },
   { to: '/settings/security', label: '安全与账号', desc: '面板 HTTPS、2FA 验证与密码', icon: Shield },

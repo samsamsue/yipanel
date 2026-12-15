@@ -116,7 +116,7 @@ onUnmounted(() => {
 function barColor(pct: number) {
   if (pct >= 85) return 'bg-red-500'
   if (pct >= 70) return 'bg-amber-500'
-  return 'bg-slate-900'
+  return 'yp-accent-bg'
 }
 
 function strokeColor(pct: number) {

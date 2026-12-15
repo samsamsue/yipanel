@@ -21,7 +21,7 @@ import (
 )
 
 // AppVersion is populated by cmd/ypanel/main.go at startup.
-var AppVersion = "1.0.2"
+var AppVersion = "1.0.3"
 
 const defaultUpdateRepo = "samsamsue/yipanel"
 

@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import { syncDocumentTitle } from './composables/theme'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/overview' },
@@ -200,6 +201,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '系统设置 · 常规与镜像源', subtitle: '配置海外/国内软件源加速、ACME 邮箱与系统运行路径' },
       },
       {
+        path: 'appearance',
+        name: 'settings-appearance',
+        component: () => import('./views/settings/AppearanceSettings.vue'),
+        meta: { title: '系统设置 · 外观与主题', subtitle: '为每台服务器自定义独立配色方案、侧边栏风格与面板识别名称' },
+      },
+      {
         path: 'credentials',
         name: 'settings-credentials',
         component: () => import('./views/settings/CredentialsSettings.vue'),
@@ -247,5 +254,5 @@ export const router = createRouter({
 
 router.afterEach((to) => {
   const title = (to.meta?.title as string) || 'YiPanel'
-  document.title = `${title} · YiPanel`
+  syncDocumentTitle(title)
 })

@@ -1,5 +1,165 @@
 @import "tailwindcss";
 
+/* ================= YiPanel Theme Design Tokens ================= */
+:root {
+  --yp-accent: #0f172a;
+  --yp-accent-hover: #1e293b;
+  --yp-accent-soft: #f1f5f9;
+  --yp-accent-border: #cbd5e1;
+  --yp-accent-text: #0f172a;
+  --yp-tinted-sb-bg: #f8fafc;
+  --yp-tinted-sb-border: #e2e8f0;
+  --yp-tinted-sb-hover: #eef2f6;
+  --yp-dark-sb-bg: #0f172a;
+  --yp-dark-sb-border: rgba(255, 255, 255, 0.08);
+  --yp-dark-sb-active: #334155;
+  --yp-auth-glow-a: rgba(99, 102, 241, 0.08);
+  --yp-auth-glow-b: rgba(15, 23, 42, 0.06);
+
+  /* Default (light) sidebar variables */
+  --yp-sb-bg: #ffffff;
+  --yp-sb-border: rgba(226, 232, 240, 0.85);
+  --yp-sb-divider: #f1f5f9;
+  --yp-sb-brand: #0f172a;
+  --yp-sb-text: #475569;
+  --yp-sb-muted: #94a3b8;
+  --yp-sb-hover-bg: #f1f5f9;
+  --yp-sb-hover-text: #0f172a;
+  --yp-sb-active-bg: var(--yp-accent);
+  --yp-sb-active-text: #ffffff;
+  --yp-sb-logo-bg: var(--yp-accent);
+  --yp-sb-logo-text: #ffffff;
+}
+
+:root[data-yp-theme="indigo"] {
+  --yp-accent: #4f46e5;
+  --yp-accent-hover: #4338ca;
+  --yp-accent-soft: #eef2ff;
+  --yp-accent-border: #c7d2fe;
+  --yp-accent-text: #3730a3;
+  --yp-tinted-sb-bg: #f5f7ff;
+  --yp-tinted-sb-border: #dbe3ff;
+  --yp-tinted-sb-hover: #e7ecff;
+  --yp-dark-sb-bg: #1e1b4b;
+  --yp-dark-sb-active: #4f46e5;
+  --yp-auth-glow-a: rgba(79, 70, 229, 0.14);
+  --yp-auth-glow-b: rgba(99, 102, 241, 0.08);
+}
+
+:root[data-yp-theme="emerald"] {
+  --yp-accent: #059669;
+  --yp-accent-hover: #047857;
+  --yp-accent-soft: #ecfdf5;
+  --yp-accent-border: #a7f3d0;
+  --yp-accent-text: #065f46;
+  --yp-tinted-sb-bg: #f2fcf7;
+  --yp-tinted-sb-border: #ccefe0;
+  --yp-tinted-sb-hover: #e2f8ee;
+  --yp-dark-sb-bg: #064e3b;
+  --yp-dark-sb-active: #10b981;
+  --yp-auth-glow-a: rgba(5, 150, 105, 0.14);
+  --yp-auth-glow-b: rgba(16, 185, 129, 0.08);
+}
+
+:root[data-yp-theme="sky"] {
+  --yp-accent: #0284c7;
+  --yp-accent-hover: #0369a1;
+  --yp-accent-soft: #f0f9ff;
+  --yp-accent-border: #bae6fd;
+  --yp-accent-text: #075985;
+  --yp-tinted-sb-bg: #f2faff;
+  --yp-tinted-sb-border: #cfeafc;
+  --yp-tinted-sb-hover: #e2f4fe;
+  --yp-dark-sb-bg: #0c4a6e;
+  --yp-dark-sb-active: #0ea5e9;
+  --yp-auth-glow-a: rgba(2, 132, 199, 0.14);
+  --yp-auth-glow-b: rgba(14, 165, 233, 0.08);
+}
+
+:root[data-yp-theme="violet"] {
+  --yp-accent: #7c3aed;
+  --yp-accent-hover: #6d28d9;
+  --yp-accent-soft: #f5f3ff;
+  --yp-accent-border: #ddd6fe;
+  --yp-accent-text: #5b21b6;
+  --yp-tinted-sb-bg: #f8f5ff;
+  --yp-tinted-sb-border: #e5dcff;
+  --yp-tinted-sb-hover: #eee6ff;
+  --yp-dark-sb-bg: #2e1065;
+  --yp-dark-sb-active: #7c3aed;
+  --yp-auth-glow-a: rgba(124, 58, 237, 0.14);
+  --yp-auth-glow-b: rgba(139, 92, 246, 0.08);
+}
+
+:root[data-yp-theme="amber"] {
+  --yp-accent: #d97706;
+  --yp-accent-hover: #b45309;
+  --yp-accent-soft: #fffbeb;
+  --yp-accent-border: #fde68a;
+  --yp-accent-text: #92400e;
+  --yp-tinted-sb-bg: #fffcf2;
+  --yp-tinted-sb-border: #fae6b1;
+  --yp-tinted-sb-hover: #fef3d4;
+  --yp-dark-sb-bg: #451a03;
+  --yp-dark-sb-active: #d97706;
+  --yp-auth-glow-a: rgba(217, 119, 6, 0.15);
+  --yp-auth-glow-b: rgba(245, 158, 11, 0.08);
+}
+
+:root[data-yp-theme="rose"] {
+  --yp-accent: #e11d48;
+  --yp-accent-hover: #be123c;
+  --yp-accent-soft: #fff1f2;
+  --yp-accent-border: #fecdd3;
+  --yp-accent-text: #9f1239;
+  --yp-tinted-sb-bg: #fff5f6;
+  --yp-tinted-sb-border: #fdd4db;
+  --yp-tinted-sb-hover: #ffe4e8;
+  --yp-dark-sb-bg: #4c0519;
+  --yp-dark-sb-active: #e11d48;
+  --yp-auth-glow-a: rgba(225, 29, 72, 0.14);
+  --yp-auth-glow-b: rgba(244, 63, 94, 0.08);
+}
+
+:root[data-yp-theme="teal"] {
+  --yp-accent: #0d9488;
+  --yp-accent-hover: #0f766e;
+  --yp-accent-soft: #f0fdfa;
+  --yp-accent-border: #99f6e4;
+  --yp-accent-text: #115e59;
+  --yp-tinted-sb-bg: #f1fcfb;
+  --yp-tinted-sb-border: #c5f3ec;
+  --yp-tinted-sb-hover: #dff8f4;
+  --yp-dark-sb-bg: #134e4a;
+  --yp-dark-sb-active: #14b8a6;
+  --yp-auth-glow-a: rgba(13, 148, 136, 0.14);
+  --yp-auth-glow-b: rgba(20, 184, 166, 0.08);
+}
+
+/* Sidebar visual modes */
+:root[data-yp-sidebar="tinted"] {
+  --yp-sb-bg: var(--yp-tinted-sb-bg);
+  --yp-sb-border: var(--yp-tinted-sb-border);
+  --yp-sb-divider: var(--yp-tinted-sb-border);
+  --yp-sb-hover-bg: var(--yp-tinted-sb-hover);
+  --yp-sb-hover-text: var(--yp-accent-text);
+}
+
+:root[data-yp-sidebar="dark"] {
+  --yp-sb-bg: var(--yp-dark-sb-bg);
+  --yp-sb-border: var(--yp-dark-sb-border);
+  --yp-sb-divider: rgba(255, 255, 255, 0.1);
+  --yp-sb-brand: #ffffff;
+  --yp-sb-text: rgba(255, 255, 255, 0.78);
+  --yp-sb-muted: rgba(255, 255, 255, 0.45);
+  --yp-sb-hover-bg: rgba(255, 255, 255, 0.1);
+  --yp-sb-hover-text: #ffffff;
+  --yp-sb-active-bg: var(--yp-dark-sb-active);
+  --yp-sb-active-text: #ffffff;
+  --yp-sb-logo-bg: rgba(255, 255, 255, 0.16);
+  --yp-sb-logo-text: #ffffff;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -8,12 +168,105 @@
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+  ::selection {
+    background-color: var(--yp-accent);
+    color: #ffffff;
+  }
   code, pre, .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+}
+
+/* ================= Semantic Theme Helpers ================= */
+.yp-topbar-strip {
+  background-color: var(--yp-accent);
+}
+
+.yp-accent-bg {
+  background-color: var(--yp-accent);
+  color: #ffffff;
+}
+
+.yp-accent-bg:hover {
+  background-color: var(--yp-accent-hover);
+}
+
+.yp-server-badge {
+  background-color: var(--yp-accent-soft);
+  border-color: var(--yp-accent-border);
+  color: var(--yp-accent-text);
+}
+
+.yp-server-dot {
+  background-color: var(--yp-accent);
+}
+
+/* Themed sidebar primitives */
+.yp-sidebar {
+  background-color: var(--yp-sb-bg);
+  border-color: var(--yp-sb-border);
+}
+
+.yp-sb-divider {
+  border-color: var(--yp-sb-divider);
+}
+
+.yp-sb-line {
+  background-color: var(--yp-sb-divider);
+}
+
+.yp-sb-logo {
+  background-color: var(--yp-sb-logo-bg);
+  color: var(--yp-sb-logo-text);
+}
+
+.yp-sb-brand {
+  color: var(--yp-sb-brand);
+}
+
+.yp-sb-muted {
+  color: var(--yp-sb-muted);
+}
+
+.yp-sb-item {
+  color: var(--yp-sb-text);
+}
+
+.yp-sb-item:hover {
+  background-color: var(--yp-sb-hover-bg);
+  color: var(--yp-sb-hover-text);
+}
+
+.yp-sb-item-active {
+  background-color: var(--yp-sb-active-bg);
+  color: var(--yp-sb-active-text);
+}
+
+/* Harmonize interactive primary buttons, active tabs & focus rings across all views */
+:root[data-yp-theme]:not([data-yp-theme="slate"]) button.bg-slate-900,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) a.bg-slate-900,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) [role="button"].bg-slate-900 {
+  background-color: var(--yp-accent);
+}
+
+:root[data-yp-theme]:not([data-yp-theme="slate"]) button.bg-slate-900:hover:not(:disabled),
+:root[data-yp-theme]:not([data-yp-theme="slate"]) a.bg-slate-900:hover,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) [role="button"].bg-slate-900:hover {
+  background-color: var(--yp-accent-hover);
+}
+
+:root[data-yp-theme]:not([data-yp-theme="slate"]) button.border-slate-900,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) a.border-slate-900 {
+  border-color: var(--yp-accent);
+}
+
+:root[data-yp-theme]:not([data-yp-theme="slate"]) input.focus\:border-slate-900:focus,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) select.focus\:border-slate-900:focus,
+:root[data-yp-theme]:not([data-yp-theme="slate"]) textarea.focus\:border-slate-900:focus {
+  border-color: var(--yp-accent);
 }
 
 .tabular-nums {
@@ -40,8 +293,8 @@
 .yp-auth-bg {
   background-color: #f8fafc;
   background-image:
-    radial-gradient(at 15% 15%, rgba(99, 102, 241, 0.08) 0px, transparent 50%),
-    radial-gradient(at 85% 85%, rgba(15, 23, 42, 0.06) 0px, transparent 50%),
+    radial-gradient(at 15% 15%, var(--yp-auth-glow-a) 0px, transparent 50%),
+    radial-gradient(at 85% 85%, var(--yp-auth-glow-b) 0px, transparent 50%),
     radial-gradient(#e2e8f0 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 24px 24px;
 }

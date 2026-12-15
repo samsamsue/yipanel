@@ -141,3 +141,64 @@ func TestAPIIntegrationAuthCSRFEncryptionAndModules(t *testing.T) {
 		t.Fatalf("cron create failed (%d): %s", cRec.Code, cRec.Body.String())
 	}
 }
+
+func TestPanelThemeSettings(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+
+	// Setup admin
+	rec := doReq(srv, http.MethodPost, "/api/auth/setup", map[string]string{
+		"username": "admin",
+		"password": "password123",
+	}, nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("setup failed: %d %s", rec.Code, rec.Body.String())
+	}
+	cookies := rec.Result().Cookies()
+
+	// Default appearance exposed on /api/auth/status
+	stRec := doReq(srv, http.MethodGet, "/api/auth/status", nil, nil, nil)
+	var stBody map[string]any
+	_ = json.Unmarshal(stRec.Body.Bytes(), &stBody)
+	if stBody["panel_theme"] != "slate" || stBody["panel_sidebar_style"] != "light" || stBody["panel_title"] != "" {
+		t.Fatalf("unexpected default appearance: %+v", stBody)
+	}
+
+	// Reject invalid theme & sidebar style & overly long title
+	badTheme := doReq(srv, http.MethodPut, "/api/settings", map[string]string{"panel_theme": "neon-rainbow"}, cookies, nil)
+	if badTheme.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid theme, got %d", badTheme.Code)
+	}
+	badSidebar := doReq(srv, http.MethodPut, "/api/settings", map[string]string{"panel_sidebar_style": "glass"}, cookies, nil)
+	if badSidebar.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid sidebar style, got %d", badSidebar.Code)
+	}
+	longTitle := doReq(srv, http.MethodPut, "/api/settings", map[string]string{"panel_title": strings.Repeat("服", 33)}, cookies, nil)
+	if longTitle.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for title > 32 runes, got %d", longTitle.Code)
+	}
+
+	// Save valid theme + dark sidebar + server label
+	okRec := doReq(srv, http.MethodPut, "/api/settings", map[string]string{
+		"panel_theme":         "emerald",
+		"panel_sidebar_style": "dark",
+		"panel_title":         "广州 · yiuios",
+	}, cookies, nil)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("save theme failed (%d): %s", okRec.Code, okRec.Body.String())
+	}
+
+	// Verify both /api/auth/status and /api/settings return updated values
+	stRec2 := doReq(srv, http.MethodGet, "/api/auth/status", nil, nil, nil)
+	var stBody2 map[string]any
+	_ = json.Unmarshal(stRec2.Body.Bytes(), &stBody2)
+	if stBody2["panel_theme"] != "emerald" || stBody2["panel_sidebar_style"] != "dark" || stBody2["panel_title"] != "广州 · yiuios" {
+		t.Fatalf("auth/status did not reflect saved appearance: %+v", stBody2)
+	}
+
+	getRec := doReq(srv, http.MethodGet, "/api/settings", nil, cookies, nil)
+	var getBody map[string]any
+	_ = json.Unmarshal(getRec.Body.Bytes(), &getBody)
+	if getBody["panel_theme"] != "emerald" || getBody["panel_sidebar_style"] != "dark" || getBody["panel_title"] != "广州 · yiuios" {
+		t.Fatalf("settings did not reflect saved appearance: %+v", getBody)
+	}
+}

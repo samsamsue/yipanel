@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"ypanel/internal/auth"
@@ -358,17 +359,52 @@ func currentUser(r *http.Request) *store.User {
 	return u
 }
 
+var validPanelThemes = map[string]bool{
+	"slate":   true,
+	"indigo":  true,
+	"emerald": true,
+	"sky":     true,
+	"violet":  true,
+	"amber":   true,
+	"rose":    true,
+	"teal":    true,
+}
+
+var validSidebarStyles = map[string]bool{
+	"light":  true,
+	"tinted": true,
+	"dark":   true,
+}
+
+func (s *Server) panelAppearance() (theme, sidebarStyle, title string) {
+	theme, _ = s.store.GetSetting("panel_theme")
+	if !validPanelThemes[theme] {
+		theme = "slate"
+	}
+	sidebarStyle, _ = s.store.GetSetting("panel_sidebar_style")
+	if !validSidebarStyles[sidebarStyle] {
+		sidebarStyle = "light"
+	}
+	title, _ = s.store.GetSetting("panel_title")
+	title = strings.TrimSpace(title)
+	return theme, sidebarStyle, title
+}
+
 // --- Auth Handlers ---
 
 func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	cnt, _ := s.store.UserCount()
 	u, err := s.auth.AuthenticateRequest(r)
+	theme, sidebarStyle, title := s.panelAppearance()
 	resp := map[string]any{
-		"initialized":   cnt > 0,
-		"authenticated": err == nil && u != nil,
-		"dev_mode":      s.cfg.DevMode,
-		"version":       AppVersion,
-		"entrance":      s.activeEntrance(),
+		"initialized":         cnt > 0,
+		"authenticated":       err == nil && u != nil,
+		"dev_mode":            s.cfg.DevMode,
+		"version":             AppVersion,
+		"entrance":            s.activeEntrance(),
+		"panel_theme":         theme,
+		"panel_sidebar_style": sidebarStyle,
+		"panel_title":         title,
 	}
 	if u != nil {
 		resp["user"] = u
@@ -1171,10 +1207,14 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	all, _ := s.store.GetAllSettings()
 	hasCF := all["cf_api_token"] != ""
 	hasGH := all["github_token"] != ""
+	theme, sidebarStyle, title := s.panelAppearance()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"acme_email":       all["acme_email"],
-		"safe_entrance":    s.activeEntrance(),
-		"panel_domain":     all["panel_domain"],
+		"acme_email":          all["acme_email"],
+		"safe_entrance":       s.activeEntrance(),
+		"panel_domain":        all["panel_domain"],
+		"panel_theme":         theme,
+		"panel_sidebar_style": sidebarStyle,
+		"panel_title":         title,
 		"listen_addr":      s.cfg.ListenAddr,
 		"totp_enabled":     s.is2FAEnabled(),
 		"cf_api_token":             maskSecret(all["cf_api_token"]),
@@ -1202,8 +1242,11 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		AliyunKeySecret *string `json:"aliyun_access_key_secret"`
 		DNSPodToken     *string `json:"dnspod_api_token"`
 		GitHubToken     *string `json:"github_token"`
-		MirrorMode   *string `json:"mirror_mode"`
-		CronTimezone *string `json:"cron_timezone"`
+		MirrorMode        *string `json:"mirror_mode"`
+		CronTimezone      *string `json:"cron_timezone"`
+		PanelTheme        *string `json:"panel_theme"`
+		PanelSidebarStyle *string `json:"panel_sidebar_style"`
+		PanelTitle        *string `json:"panel_title"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
@@ -1249,6 +1292,36 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.store.SetSetting("cron_timezone", tz)
 	}
+	if body.PanelTheme != nil {
+		pt := strings.ToLower(strings.TrimSpace(*body.PanelTheme))
+		if pt == "" {
+			pt = "slate"
+		}
+		if !validPanelThemes[pt] {
+			writeErr(w, http.StatusBadRequest, "不支持的主题名称："+pt)
+			return
+		}
+		_ = s.store.SetSetting("panel_theme", pt)
+	}
+	if body.PanelSidebarStyle != nil {
+		ps := strings.ToLower(strings.TrimSpace(*body.PanelSidebarStyle))
+		if ps == "" {
+			ps = "light"
+		}
+		if !validSidebarStyles[ps] {
+			writeErr(w, http.StatusBadRequest, "不支持的侧边栏风格："+ps)
+			return
+		}
+		_ = s.store.SetSetting("panel_sidebar_style", ps)
+	}
+	if body.PanelTitle != nil {
+		ptitle := strings.TrimSpace(*body.PanelTitle)
+		if utf8.RuneCountInString(ptitle) > 32 {
+			writeErr(w, http.StatusBadRequest, "服务器标识名称最多 32 个字符")
+			return
+		}
+		_ = s.store.SetSetting("panel_title", ptitle)
+	}
 	var panelSync *caddy.SyncResult
 	if body.PanelDomain != nil {
 		pd := strings.TrimSpace(*body.PanelDomain)
@@ -1284,8 +1357,17 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.SetSetting("panel_domain", pd)
 	}
 	pdNow, _ := s.store.GetSetting("panel_domain")
+	themeNow, sidebarNow, titleNow := s.panelAppearance()
 	s.store.AddAudit("settings.update", "global", "ok", "更新全局配置", auth.ClientIP(r))
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "safe_entrance": s.activeEntrance(), "panel_domain": pdNow, "sync": panelSync})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                  true,
+		"safe_entrance":       s.activeEntrance(),
+		"panel_domain":        pdNow,
+		"panel_theme":         themeNow,
+		"panel_sidebar_style": sidebarNow,
+		"panel_title":         titleNow,
+		"sync":                panelSync,
+	})
 }
 
 func (s *Server) handleListAudits(w http.ResponseWriter, r *http.Request) {
