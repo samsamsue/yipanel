@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { askConfirm } from '../composables/confirm'
-import { Shield, RefreshCw, Plus, Trash2, Globe, Lock, AlertCircle, Power, Copy, ShieldCheck, Ban } from 'lucide-vue-next'
+import { Shield, RefreshCw, Plus, Trash2, Globe, Lock, AlertCircle, Power, Copy, ShieldCheck, Ban, ShieldAlert, ArrowRight } from 'lucide-vue-next'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import UiSelect from '../components/ui/UiSelect.vue'
 import { apiFetch } from '../api'
 
+const router = useRouter()
 const emit = defineEmits<{ (e: 'toast', msg: string, kind?: 'ok' | 'err'): void }>()
 
 const ready = ref(false)
@@ -17,11 +19,13 @@ const data = ref<{
   active: boolean
   message?: string
   rules: { id: string; to: string; action: string; from: string; comment?: string }[]
+  blocked_ips?: { ip: string; rule_id?: string; comment?: string; backend?: string }[]
   listening_ports: { port: number; proto: string; bind: string; process: string; exposed: boolean; label?: string }[]
 }>({
   backend: 'none',
   active: false,
   rules: [],
+  blocked_ips: [],
   listening_ports: [],
 })
 
@@ -204,7 +208,19 @@ function copyInstallCmd() {
 
     <!-- Firewall Rules -->
     <div v-if="data.backend !== 'none'" class="rounded-2xl border border-slate-200/80 bg-white p-5">
-      <h3 class="mb-4 text-sm font-semibold text-slate-900">防火墙入站规则（{{ data.rules.length }}）</h3>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-slate-900">防火墙端口与入站规则（{{ data.rules.length }}）</h3>
+        <button
+          v-if="(data.blocked_ips?.length || 0) > 0"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-red-200/80 bg-red-50/70 px-3 py-1 text-xs font-medium text-red-700 transition hover:bg-red-100"
+          @click="router.push({ path: '/security/threats', query: { tab: 'blocked' } })"
+        >
+          <ShieldAlert class="h-3.5 w-3.5" />
+          已封禁恶意 IP ({{ data.blocked_ips?.length }}) · 前往黑名单管理
+          <ArrowRight class="h-3 w-3" />
+        </button>
+      </div>
 
       <form class="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3" @submit.prevent="addRule">
         <input

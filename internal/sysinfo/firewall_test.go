@@ -52,3 +52,27 @@ func TestFirewallProtectsSSHAndPanelPorts(t *testing.T) {
 		t.Fatalf("expected safety protection for range covering 8090, got %v", err)
 	}
 }
+
+func TestParseUFWSeparatesBlockedIPs(t *testing.T) {
+	ufwRaw := `Status: active
+
+     To                         Action      From
+     --                         ------      ----
+[ 1] Anywhere                   DENY IN     119.91.236.38              # ypanel-threat-block
+[ 2] Anywhere                   DENY IN     111.19.212.81              # ypanel-threat-block
+[ 3] 22/tcp                     ALLOW IN    Anywhere                   # SSH
+[ 4] 80/tcp                     ALLOW IN    Anywhere                   # Caddy HTTP
+[ 5] Anywhere                   ALLOW IN    172.16.0.0/12              # Docker Bridge
+`
+	var st FirewallStatus
+	parseUFWStatus(ufwRaw, &st)
+	if len(st.BlockedIPs) != 2 {
+		t.Fatalf("expected 2 blocked IPs separated out, got %+v", st.BlockedIPs)
+	}
+	if len(st.Rules) != 3 {
+		t.Fatalf("expected 3 port/allow rules kept in Rules, got %+v", st.Rules)
+	}
+	if st.BlockedIPs[0].IP != "119.91.236.38" || st.BlockedIPs[1].IP != "111.19.212.81" {
+		t.Fatalf("unexpected blocked IPs: %+v", st.BlockedIPs)
+	}
+}

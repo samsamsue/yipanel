@@ -31,12 +31,20 @@ type FirewallRule struct {
 	Comment string `json:"comment,omitempty"`
 }
 
+type BlockedIP struct {
+	IP      string `json:"ip"`
+	RuleID  string `json:"rule_id,omitempty"`
+	Comment string `json:"comment,omitempty"`
+	Backend string `json:"backend,omitempty"`
+}
+
 type FirewallStatus struct {
 	Backend        string          `json:"backend"` // ufw | firewalld | none
 	Active         bool            `json:"active"`
 	DefaultIn      string          `json:"default_in,omitempty"`
 	Message        string          `json:"message,omitempty"`
 	Rules          []FirewallRule  `json:"rules"`
+	BlockedIPs     []BlockedIP     `json:"blocked_ips"`
 	ListeningPorts []ListeningPort `json:"listening_ports"`
 }
 
@@ -50,6 +58,7 @@ func InspectFirewall(ctx context.Context, portLabels map[int]string) FirewallSta
 	st := FirewallStatus{
 		Backend:        "none",
 		Rules:          []FirewallRule{},
+		BlockedIPs:     []BlockedIP{},
 		ListeningPorts: listListeningPorts(ctx, portLabels),
 	}
 
@@ -84,6 +93,10 @@ func InspectFirewall(ctx context.Context, portLabels map[int]string) FirewallSta
 					From:   "Anywhere",
 				})
 			}
+			rCtx, rCancel := context.WithTimeout(ctx, 5*time.Second)
+			rOut, _ := exec.CommandContext(rCtx, "firewall-cmd", "--list-rich-rules").CombinedOutput()
+			rCancel()
+			parseFirewalldRichBlocks(string(rOut), &st)
 			return st
 		}
 		st.Message = "检测到 firewalld，当前未运行"
@@ -94,7 +107,58 @@ func InspectFirewall(ctx context.Context, portLabels map[int]string) FirewallSta
 	return st
 }
 
+var richDropIPRe = regexp.MustCompile(`source\s+address="([^"]+)"\s+(?:drop|reject)`)
+
+func isSpecificIPOrCIDR(raw string) bool {
+	v := strings.TrimSpace(raw)
+	if v == "" || strings.HasPrefix(strings.ToLower(v), "anywhere") {
+		return false
+	}
+	if net.ParseIP(v) != nil {
+		return true
+	}
+	if _, _, err := net.ParseCIDR(v); err == nil {
+		return true
+	}
+	return false
+}
+
+func isBlockedIPRule(to, action, from, comment string) bool {
+	if action != "deny" {
+		return false
+	}
+	toLow := strings.ToLower(strings.TrimSpace(to))
+	if (toLow == "anywhere" || toLow == "anywhere (v6)") && isSpecificIPOrCIDR(from) {
+		return true
+	}
+	if strings.Contains(comment, "ypanel-threat-block") && isSpecificIPOrCIDR(from) {
+		return true
+	}
+	return false
+}
+
+func parseFirewalldRichBlocks(raw string, st *FirewallStatus) {
+	seen := map[string]bool{}
+	for _, line := range strings.Split(raw, "\n") {
+		if m := richDropIPRe.FindStringSubmatch(line); len(m) == 2 {
+			ip := strings.TrimSpace(m[1])
+			if isSpecificIPOrCIDR(ip) && !seen[ip] {
+				seen[ip] = true
+				st.BlockedIPs = append(st.BlockedIPs, BlockedIP{
+					IP:      ip,
+					Comment: "firewalld rich rule",
+					Backend: "firewalld",
+				})
+			}
+		}
+	}
+}
+
 func parseUFWStatus(raw string, st *FirewallStatus) {
+	seenBlocked := map[string]bool{}
+	if st.BlockedIPs == nil {
+		st.BlockedIPs = []BlockedIP{}
+	}
 	lines := strings.Split(raw, "\n")
 	for _, line := range lines {
 		l := strings.TrimSpace(line)
@@ -108,15 +172,28 @@ func parseUFWStatus(raw string, st *FirewallStatus) {
 			if strings.HasPrefix(m[3], "DENY") || strings.HasPrefix(m[3], "REJECT") {
 				action = "deny"
 			}
+			to := strings.TrimSpace(m[2])
 			from := strings.TrimSpace(m[4])
 			comment := ""
 			if idx := strings.Index(from, "#"); idx >= 0 {
 				comment = strings.TrimSpace(from[idx+1:])
 				from = strings.TrimSpace(from[:idx])
 			}
+			if isBlockedIPRule(to, action, from, comment) {
+				if !seenBlocked[from] {
+					seenBlocked[from] = true
+					st.BlockedIPs = append(st.BlockedIPs, BlockedIP{
+						IP:      from,
+						RuleID:  m[1],
+						Comment: comment,
+						Backend: "ufw",
+					})
+				}
+				continue
+			}
 			st.Rules = append(st.Rules, FirewallRule{
 				ID:      m[1],
-				To:      strings.TrimSpace(m[2]),
+				To:      to,
 				Action:  action,
 				From:    from,
 				Comment: comment,
@@ -364,8 +441,17 @@ func BlockIP(ctx context.Context, rawIP, callerIP, comment string) error {
 	if caller := net.ParseIP(strings.TrimSpace(callerIP)); caller != nil && caller.Equal(ip) {
 		return fmt.Errorf("安全保护：禁止封禁你当前正在连接的管理 IP (%s)", ip.String())
 	}
+	comment = strings.TrimSpace(strings.NewReplacer("\"", "", "'", "", "\r", "", "\n", "").Replace(comment))
 	if comment == "" {
 		comment = "ypanel-threat-block"
+	}
+
+	// Avoid duplicate entries if IP is already blocked
+	cur := InspectFirewall(ctx, nil)
+	for _, b := range cur.BlockedIPs {
+		if b.IP == ip.String() {
+			return fmt.Errorf("IP %s 已在封禁黑名单中", ip.String())
+		}
 	}
 
 	if _, err := exec.LookPath("ufw"); err == nil {
@@ -402,4 +488,60 @@ func BlockIP(ctx context.Context, rawIP, callerIP, comment string) error {
 	}
 
 	return fmt.Errorf("宿主机未安装 UFW 或 firewalld，请先在「防火墙与端口」页面安装防火墙")
+}
+
+// UnblockIP removes inbound deny rules for a specific remote IPv4/IPv6 address or CIDR.
+func UnblockIP(ctx context.Context, rawIP string) error {
+	target := strings.TrimSpace(rawIP)
+	ip := net.ParseIP(target)
+	if ip != nil {
+		target = ip.String()
+	} else {
+		_, ipNet, err := net.ParseCIDR(target)
+		if err != nil {
+			return fmt.Errorf("无效的 IP 或网段：%s", rawIP)
+		}
+		target = ipNet.String()
+	}
+
+	if _, err := exec.LookPath("ufw"); err == nil {
+		removed := false
+		for i := 0; i < 6; i++ {
+			cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			out, err := exec.CommandContext(cCtx, "ufw", "--force", "delete", "deny", "from", target, "to", "any").CombinedOutput()
+			cancel()
+			text := strings.TrimSpace(string(out))
+			if err != nil || strings.Contains(strings.ToLower(text), "could not delete") || strings.Contains(strings.ToLower(text), "non-existent") {
+				if !removed && err != nil {
+					return fmt.Errorf("UFW 解封失败: %s", text)
+				}
+				break
+			}
+			removed = true
+		}
+		if !removed {
+			return fmt.Errorf("未在 UFW 中找到针对 %s 的封禁规则", target)
+		}
+		return nil
+	}
+
+	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+		family := "ipv4"
+		if strings.Contains(target, ":") {
+			family = "ipv6"
+		}
+		rule := fmt.Sprintf("rule family=%s source address=%s drop", family, target)
+		cCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		out, err := exec.CommandContext(cCtx, "firewall-cmd", "--permanent", "--remove-rich-rule="+rule).CombinedOutput()
+		cancel()
+		if err != nil {
+			return fmt.Errorf("firewalld 解封失败: %s", strings.TrimSpace(string(out)))
+		}
+		rCtx, rCancel := context.WithTimeout(ctx, 8*time.Second)
+		_, _ = exec.CommandContext(rCtx, "firewall-cmd", "--reload").CombinedOutput()
+		rCancel()
+		return nil
+	}
+
+	return fmt.Errorf("宿主机未安装 UFW 或 firewalld")
 }

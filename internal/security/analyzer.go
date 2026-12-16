@@ -17,6 +17,13 @@ import (
 	"time"
 )
 
+type BlockedEntry struct {
+	IP      string `json:"ip"`
+	RuleID  string `json:"rule_id,omitempty"`
+	Comment string `json:"comment,omitempty"`
+	Backend string `json:"backend,omitempty"`
+}
+
 type AttackerIP struct {
 	IP       string   `json:"ip"`
 	Count    int      `json:"count"`
@@ -84,6 +91,7 @@ type ThreatReport struct {
 	TopWebPaths       []CountItem          `json:"top_web_paths"`
 	PanelAudit        AuditSummary         `json:"panel_audit"`
 	Posture           Posture              `json:"posture"`
+	BlockedIPs        []BlockedEntry       `json:"blocked_ips"`
 	Recommendations   []Recommendation     `json:"recommendations"`
 	Narratives        map[string]Narrative `json:"narratives"`
 }
@@ -92,6 +100,7 @@ type Input struct {
 	CaddyLogsDir string
 	Posture      Posture
 	PanelAudit   AuditSummary
+	BlockedIPs   []BlockedEntry
 	Demo         bool
 }
 
@@ -116,6 +125,11 @@ func Analyze(ctx context.Context, in Input) ThreatReport {
 		return BuildDemoReport(in.Posture)
 	}
 
+	blocked := in.BlockedIPs
+	if blocked == nil {
+		blocked = []BlockedEntry{}
+	}
+
 	rep := ThreatReport{
 		GeneratedAt:       time.Now().Unix(),
 		SourcesScanned:    []string{},
@@ -127,6 +141,7 @@ func Analyze(ctx context.Context, in Input) ThreatReport {
 		TopWebPaths:       []CountItem{},
 		PanelAudit:        in.PanelAudit,
 		Posture:           in.Posture,
+		BlockedIPs:        blocked,
 		Recommendations:   []Recommendation{},
 	}
 
@@ -936,7 +951,11 @@ func BuildDemoReport(posture Posture) ThreatReport {
 			PanelFailedLogins: 2,
 			PanelFailedIPs:    []string{"185.220.101.42"},
 		},
-		Posture:         posture,
+		Posture: posture,
+		BlockedIPs: []BlockedEntry{
+			{IP: "185.220.101.42", RuleID: "1", Comment: "ypanel-threat-block", Backend: "ufw"},
+			{IP: "45.155.205.233", RuleID: "2", Comment: "ypanel-threat-block", Backend: "ufw"},
+		},
 		Recommendations: []Recommendation{},
 	}
 	finalizeReport(&rep)

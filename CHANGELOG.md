@@ -2,6 +2,11 @@
 
 All notable changes to **YiPanel** will be documented in this file.
 
+## [1.1.1] - 2026-12-16
+### Changed
+- **防火墙端口规则与封禁 IP 黑名单解耦**：解析 UFW / firewalld 规则时自动将针对特定来源 IP 的全端口封禁规则拆入独立 `blocked_ips`，保持「防火墙与端口」列表纯净，并在右上角提供直达黑名单管理的快捷入口。
+- **「入侵与攻击分析」多入口分区与完整黑名单管理（`/#/security/threats`）**：拆分为「态势总览」「SSH 爆破情报」「Web 扫描情报」「封禁 IP 黑名单」4 个独立标签页；SSH / Web 攻击源列表实时标注绿色 **`已封禁`** 状态并支持直接一键解封（防重复封禁）；黑名单页支持手动封禁公网 IPv4/IPv6、筛选搜索、单个解封与批量全部解封（新增 `POST /api/firewall/unblock-ip`）。
+
 ## [1.1.0] - 2026-12-15
 ### Added
 - **入侵与攻击智能分析（`/#/security/threats`）**：内置纯本地规则引擎（零 AI 依赖），自动解析 SSH 认证日志（`auth.log` / `secure` / `journalctl`）、Caddy JSON 站点日志（自动识别 `CF-Connecting-IP`）与面板登录审计；支持**正常模式 / 幽默模式 / 紧张模式**三种叙事播报风格一键秒切、24 小时攻击波次柱状图、Top 攻击源联动防火墙**一键封禁 IP**（防误封本机与当前管理 IP）、演练样本模式及安全加固建议。

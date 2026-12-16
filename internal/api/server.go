@@ -326,6 +326,7 @@ func (s *Server) registerRoutes() {
 	// Host Firewall & Listening Ports
 	s.mux.Handle("GET /api/firewall", s.requireAuth(http.HandlerFunc(s.handleInspectFirewall)))
 	s.mux.Handle("POST /api/firewall/block-ip", s.requireAuth(http.HandlerFunc(s.handleFirewallBlockIP)))
+	s.mux.Handle("POST /api/firewall/unblock-ip", s.requireAuth(http.HandlerFunc(s.handleFirewallUnblockIP)))
 	s.mux.Handle("GET /api/security/threats", s.requireAuth(http.HandlerFunc(s.handleSecurityThreats)))
 	s.mux.Handle("POST /api/firewall/rules", s.requireAuth(http.HandlerFunc(s.handleAddFirewallRule)))
 	s.mux.Handle("DELETE /api/firewall/rules/{id}", s.requireAuth(http.HandlerFunc(s.handleDeleteFirewallRule)))
